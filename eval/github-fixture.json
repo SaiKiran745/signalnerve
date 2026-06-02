@@ -1,0 +1,26 @@
+[
+  {
+    "id": "fixture_issue_42",
+    "title": "Export timeout on large CSV",
+    "body": "Customers report repeated export timeout failures. Label: bug. Assignee: none.",
+    "kind": "ISSUE",
+    "labels": ["bug", "customer"],
+    "author": "deleted-user"
+  },
+  {
+    "id": "fixture_pr_77",
+    "title": "Fix streaming CSV export",
+    "body": "Fixes #42 by streaming rows and adding retry-safe chunking.",
+    "kind": "PULL_REQUEST",
+    "labels": ["bugfix"],
+    "author": "octo"
+  },
+  {
+    "id": "fixture_issue_88",
+    "title": "Add product analytics export",
+    "body": "Feature request from Product to export analytics dashboards.",
+    "kind": "ISSUE",
+    "labels": ["enhancement"],
+    "author": "mona"
+  }
+]

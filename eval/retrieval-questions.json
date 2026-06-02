@@ -1,0 +1,23 @@
+[
+  {
+    "question": "What customer issues appeared repeatedly?",
+    "expectedArtifactIds": [
+      "local-org_slack_slack-customer-patterns-0528",
+      "local-org_slack_slack-customer-risk-0529"
+    ],
+    "requiresCitation": true,
+    "requiresGraphEvidence": true
+  },
+  {
+    "question": "What is blocking engineering?",
+    "expectedArtifactIds": ["local-org_linear_CB-57"],
+    "requiresCitation": true,
+    "requiresGraphEvidence": true
+  },
+  {
+    "question": "What is the office lunch menu?",
+    "expectedArtifactIds": [],
+    "requiresCitation": false,
+    "requiresInsufficientEvidence": true
+  }
+]

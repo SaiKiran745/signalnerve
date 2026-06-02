@@ -1,0 +1,22 @@
+[
+  {
+    "question": "What bugs are repeated?",
+    "expectedArtifactIds": ["fixture_issue_42"],
+    "requiresCitation": true
+  },
+  {
+    "question": "Which closed PRs resolved important issues?",
+    "expectedArtifactIds": ["fixture_pr_77"],
+    "requiresCitation": true
+  },
+  {
+    "question": "Which issues have no owner?",
+    "expectedArtifactIds": ["fixture_issue_42"],
+    "requiresCitation": true
+  },
+  {
+    "question": "What customer contract was promised last week?",
+    "expectedArtifactIds": [],
+    "requiresInsufficientEvidence": true
+  }
+]

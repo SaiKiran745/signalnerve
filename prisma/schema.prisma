@@ -1,0 +1,834 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum SourceProvider {
+  GITHUB
+  SLACK
+  LINEAR
+  JIRA
+  NOTION
+  MEETING_TRANSCRIPT
+  DOC_UPLOAD
+  TRANSCRIPT_UPLOAD
+  SUPPORT_SYSTEM
+  MOCK
+}
+
+enum SourceConnectionStatus {
+  ACTIVE
+  PAUSED
+  ERROR
+  DISCONNECTED
+}
+
+enum ArtifactKind {
+  ISSUE
+  PULL_REQUEST
+  COMMIT
+  MESSAGE
+  DOCUMENT
+  MEETING_TRANSCRIPT
+  TICKET
+  CUSTOMER_INTERACTION
+  REPORT
+}
+
+enum AuditAction {
+  AUTH_PLACEHOLDER_USED
+  SOURCE_CONNECTED
+  SOURCE_SYNC_REQUESTED
+  ARTIFACT_INGESTED
+  QUERY_CREATED
+  QUERY_ANSWERED
+  PERMISSION_CHECKED
+  GRAPH_EXTRACTION_REQUESTED
+  GRAPH_EXTRACTED
+  GRAPH_QUERY_CREATED
+  GRAPH_QUERY_ANSWERED
+  OPERATING_REPORT_GENERATED
+  INTELLIGENCE_ALERTS_GENERATED
+  ALERT_STATUS_CHANGED
+  ALERT_FEEDBACK_RECORDED
+  RISK_SCORES_RECALCULATED
+  INTELLIGENCE_QUERY_ANSWERED
+  ACTION_PROPOSED
+  ACTION_EDITED
+  ACTION_APPROVED
+  ACTION_REJECTED
+  ACTION_EXECUTION_REQUESTED
+  ACTION_EXECUTED
+  ACTION_FAILED
+  ACTION_QUERY_ANSWERED
+  WORKFLOW_RUN_CREATED
+  WORKFLOW_RUN_COMPLETED
+  DEMO_MODE_RUN
+  OPERATING_QUERY_ANSWERED
+  JOB_ENQUEUED
+  JOB_COMPLETED
+  JOB_FAILED
+}
+
+enum GraphNodeType {
+  Person
+  Team
+  Customer
+  Project
+  Decision
+  Task
+  Issue
+  FeatureRequest
+  Bug
+  Meeting
+  Document
+  CodeChange
+  Promise
+  Risk
+  FollowUp
+}
+
+enum GraphEdgeType {
+  PERSON_MENTIONED_IN_ARTIFACT
+  CUSTOMER_REQUESTED_FEATURE
+  MEETING_CREATED_DECISION
+  DECISION_CREATED_TASK
+  TASK_LINKED_TO_ISSUE
+  ISSUE_LINKED_TO_CODE_CHANGE
+  BUG_REPORTED_BY_CUSTOMER
+  PROMISE_MADE_TO_CUSTOMER
+  PROMISE_LINKED_TO_TASK
+  PROJECT_BLOCKED_BY_ISSUE
+  FEATURE_REQUEST_LINKED_TO_REVENUE
+  FOLLOWUP_REQUIRED_FOR_CUSTOMER
+}
+
+enum CorrectionStatus {
+  confirmed
+  dismissed
+  needs_review
+}
+
+enum ReportStatus {
+  draft
+  published
+}
+
+enum AlertType {
+  CUSTOMER_PROMISE_WITHOUT_TASK
+  REPEATED_CUSTOMER_ISSUE_WITHOUT_BUG
+  ROADMAP_ITEM_WITHOUT_CUSTOMER_EVIDENCE
+  BLOCKED_PROJECT_WITHOUT_OWNER_FOLLOWUP
+  DECISION_WITHOUT_NEXT_ACTION
+  STALE_HIGH_IMPORTANCE_TASK
+  HIGH_VALUE_CUSTOMER_UNRESOLVED_ISSUE
+  ENGINEERING_WORK_DISCONNECTED_FROM_CUSTOMER_VALUE
+}
+
+enum AlertSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum AlertStatus {
+  open
+  acknowledged
+  resolved
+  dismissed
+}
+
+enum RiskType {
+  customer
+  project
+  delivery
+  support
+  promise
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+  critical
+}
+
+enum ActionType {
+  CREATE_LINEAR_ISSUE
+  CREATE_JIRA_ISSUE
+  DRAFT_SLACK_MESSAGE
+  DRAFT_CUSTOMER_EMAIL
+  CREATE_NOTION_DOC
+  UPDATE_NOTION_DOC
+  GENERATE_PRODUCT_SPEC
+  GENERATE_WEEKLY_UPDATE
+  CREATE_ENGINEERING_TASK
+  LINK_PROMISE_TO_TASK
+  ESCALATE_BLOCKED_PROJECT
+  ASSIGN_OWNER
+  ADD_REPORT_RECOMMENDATION
+}
+
+enum ActionStatus {
+  proposed
+  pending_approval
+  approved
+  rejected
+  executing
+  executed
+  failed
+  cancelled
+}
+
+enum ActionApprovalDecision {
+  approved
+  rejected
+}
+
+enum ActionExecutionStatus {
+  success
+  failed
+}
+
+enum WorkflowType {
+  WEEKLY_LEADERSHIP_REVIEW
+  PRODUCT_PLANNING
+  SPRINT_PLANNING
+  CUSTOMER_RISK_REVIEW
+  SUPPORT_ESCALATION_REVIEW
+  ROADMAP_EVIDENCE_REVIEW
+  POSTMORTEM_GENERATION
+  INVESTOR_UPDATE_PREP
+}
+
+enum WorkflowRunStatus {
+  generated
+  reviewed
+  archived
+}
+
+model Organization {
+  id                String             @id @default(cuid())
+  name              String
+  slug              String             @unique
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  users             User[]
+  sourceConnections SourceConnection[]
+  sourceArtifacts   SourceArtifact[]
+  queries           Query[]
+  auditLogs         AuditLog[]
+  graphNodes        GraphNode[]
+  graphEdges        GraphEdge[]
+  graphEvidence     GraphEvidence[]
+  operatingReports  OperatingReport[]
+  intelligenceAlerts IntelligenceAlert[]
+  riskScores        RiskScore[]
+  proposedActions   ProposedAction[]
+  actionTemplates   ActionTemplate[]
+  operatingWorkflows OperatingWorkflow[]
+  workflowRuns      OperatingWorkflowRun[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  email          String
+  name           String?
+  role           UserRole     @default(MEMBER)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  queries        Query[]
+  auditLogs      AuditLog[]
+  operatingReports OperatingReport[]
+  alertFeedback  AlertFeedback[]
+  createdActions ProposedAction[] @relation("ActionCreatedBy")
+  approvedActions ProposedAction[] @relation("ActionApprovedBy")
+  actionApprovals ActionApproval[]
+  workflowRuns   OperatingWorkflowRun[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+}
+
+model SourceConnection {
+  id             String                 @id @default(cuid())
+  organizationId String
+  provider       SourceProvider
+  status         SourceConnectionStatus @default(ACTIVE)
+  displayName    String
+  externalId     String?
+  config         Json                   @default("{}")
+  lastSyncedAt   DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  artifacts      SourceArtifact[]
+
+  @@unique([organizationId, provider, displayName])
+  @@index([organizationId, provider])
+}
+
+model SourceArtifact {
+  id                 String           @id @default(cuid())
+  organizationId     String
+  sourceConnectionId String
+  sourceType         SourceProvider   @default(MOCK)
+  kind               ArtifactKind
+  title              String
+  body               String           @default("")
+  sourceUri          String
+  url                String           @default("")
+  externalId         String
+  author             String           @default("")
+  sourceCreatedAt    DateTime?
+  sourceUpdatedAt    DateTime?
+  contentHash        String
+  visibility         String           @default("organization")
+  permissions        Json             @default("{}")
+  ingestionStatus    String           @default("pending")
+  confidence         String           @default("medium")
+  metadata           Json             @default("{}")
+  occurredAt         DateTime?
+  ingestedAt         DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceConnection   SourceConnection @relation(fields: [sourceConnectionId], references: [id], onDelete: Cascade)
+  chunks             ArtifactChunk[]
+  graphNodes         GraphNode[]
+  graphEdges         GraphEdge[]
+  graphEvidence      GraphEvidence[]
+  reportEvidence     OperatingReportEvidence[]
+  alertEvidence      IntelligenceAlertEvidence[]
+  actionEvidence     ProposedActionEvidence[]
+  workflowEvidence   OperatingWorkflowEvidence[]
+
+  @@unique([organizationId, sourceType, externalId])
+  @@unique([sourceConnectionId, externalId])
+  @@index([organizationId, sourceType])
+  @@index([organizationId, kind])
+  @@index([organizationId, occurredAt])
+}
+
+model ArtifactChunk {
+  id               String            @id @default(cuid())
+  sourceArtifactId String
+  organizationId   String
+  sequence         Int
+  content          String
+  tokenCount       Int?
+  startOffset      Int               @default(0)
+  endOffset        Int               @default(0)
+  metadata         Json              @default("{}")
+  createdAt        DateTime          @default(now())
+  sourceArtifact   SourceArtifact    @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  embeddingRecord  EmbeddingRecord?
+
+  @@unique([sourceArtifactId, sequence])
+  @@index([organizationId])
+}
+
+model EmbeddingRecord {
+  id              String                    @id @default(cuid())
+  artifactChunkId String                    @unique
+  organizationId  String
+  provider        String
+  model           String
+  dimensions      Int
+  embedding       Unsupported("vector")?
+  vectorData      Json                      @default("[]")
+  createdAt       DateTime                  @default(now())
+  artifactChunk   ArtifactChunk             @relation(fields: [artifactChunkId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, provider, model])
+}
+
+model Query {
+  id             String        @id @default(cuid())
+  organizationId String
+  userId         String
+  question       String
+  filters        Json          @default("{}")
+  createdAt      DateTime      @default(now())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  result         QueryResult?
+
+  @@index([organizationId, createdAt])
+}
+
+model QueryResult {
+  id               String   @id @default(cuid())
+  queryId          String   @unique
+  answer           String
+  citedArtifactIds String[]
+  citations        Json     @default("[]")
+  confidence       String   @default("insufficient")
+  evidenceLabel    String   @default("")
+  model            String
+  provider         String
+  latencyMs        Int?
+  createdAt        DateTime @default(now())
+  query            Query    @relation(fields: [queryId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id             String      @id @default(cuid())
+  organizationId String
+  actorUserId    String?
+  action         AuditAction
+  subjectType    String
+  subjectId      String?
+  metadata       Json        @default("{}")
+  createdAt      DateTime    @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          User?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, action])
+}
+
+model GraphNode {
+  id                String             @id @default(cuid())
+  organizationId    String
+  type              GraphNodeType
+  key               String
+  name              String
+  sourceArtifactId  String
+  evidenceQuote     String
+  confidence        Float
+  correctionStatus  CorrectionStatus   @default(needs_review)
+  metadata          Json               @default("{}")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceArtifact    SourceArtifact     @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  outgoingEdges     GraphEdge[]        @relation("GraphEdgeSource")
+  incomingEdges     GraphEdge[]        @relation("GraphEdgeTarget")
+  evidence          GraphEvidence[]
+  reportEvidence    OperatingReportEvidence[]
+  alertEvidence     IntelligenceAlertEvidence[]
+  actionEvidence     ProposedActionEvidence[]
+  workflowEvidence   OperatingWorkflowEvidence[]
+
+  @@unique([organizationId, type, key])
+  @@index([organizationId, type])
+}
+
+model GraphEdge {
+  id                String             @id @default(cuid())
+  organizationId    String
+  type              GraphEdgeType
+  sourceNodeId      String
+  targetNodeId      String
+  sourceArtifactId  String
+  evidenceQuote     String
+  confidence        Float
+  correctionStatus  CorrectionStatus   @default(needs_review)
+  metadata          Json               @default("{}")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceNode        GraphNode          @relation("GraphEdgeSource", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  targetNode        GraphNode          @relation("GraphEdgeTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
+  sourceArtifact    SourceArtifact     @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  evidence          GraphEvidence[]
+  reportEvidence    OperatingReportEvidence[]
+  alertEvidence     IntelligenceAlertEvidence[]
+  actionEvidence     ProposedActionEvidence[]
+  workflowEvidence   OperatingWorkflowEvidence[]
+
+  @@unique([organizationId, type, sourceNodeId, targetNodeId])
+  @@index([organizationId, type])
+  @@index([organizationId, sourceNodeId])
+  @@index([organizationId, targetNodeId])
+}
+
+model GraphEvidence {
+  id                String         @id @default(cuid())
+  organizationId    String
+  sourceArtifactId  String
+  nodeId            String?
+  edgeId            String?
+  quote             String
+  confidence        Float
+  metadata          Json           @default("{}")
+  createdAt         DateTime       @default(now())
+  organization      Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceArtifact    SourceArtifact @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  node              GraphNode?     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  edge              GraphEdge?     @relation(fields: [edgeId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, sourceArtifactId])
+  @@index([organizationId, nodeId])
+  @@index([organizationId, edgeId])
+}
+
+model OperatingReport {
+  id             String                   @id @default(cuid())
+  organizationId String
+  title          String
+  weekStart      DateTime
+  weekEnd        DateTime
+  summary        String
+  status         ReportStatus             @default(published)
+  generatedById  String?
+  metadata       Json                     @default("{}")
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  generatedBy    User?                    @relation(fields: [generatedById], references: [id], onDelete: SetNull)
+  sections       OperatingReportSection[]
+  proposedActions ProposedAction[]
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, weekStart])
+}
+
+model OperatingReportSection {
+  id         String                    @id @default(cuid())
+  reportId   String
+  title      String
+  summary    String
+  sortOrder  Int
+  confidence String                    @default("medium")
+  metadata   Json                      @default("{}")
+  createdAt  DateTime                  @default(now())
+  report     OperatingReport           @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  evidence   OperatingReportEvidence[]
+
+  @@index([reportId, sortOrder])
+}
+
+model OperatingReportEvidence {
+  id               String                 @id @default(cuid())
+  sectionId        String
+  sourceArtifactId String
+  graphNodeId      String?
+  graphEdgeId      String?
+  quote            String
+  confidence       Float
+  metadata         Json                   @default("{}")
+  createdAt        DateTime               @default(now())
+  section          OperatingReportSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sourceArtifact   SourceArtifact         @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  graphNode        GraphNode?             @relation(fields: [graphNodeId], references: [id], onDelete: SetNull)
+  graphEdge        GraphEdge?             @relation(fields: [graphEdgeId], references: [id], onDelete: SetNull)
+
+  @@index([sourceArtifactId])
+  @@index([graphNodeId])
+  @@index([graphEdgeId])
+}
+
+model IntelligenceAlert {
+  id                  String                      @id @default(cuid())
+  organizationId      String
+  type                AlertType
+  severity            AlertSeverity
+  title               String
+  explanation         String
+  suggestedAction     String
+  status              AlertStatus                 @default(open)
+  confidence          Float
+  dedupeKey           String
+  relatedGraphNodeIds String[]
+  relatedArtifactIds  String[]
+  metadata            Json                        @default("{}")
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  organization        Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  evidence            IntelligenceAlertEvidence[]
+  feedback            AlertFeedback[]
+  proposedActions     ProposedAction[]
+
+  @@unique([organizationId, dedupeKey])
+  @@index([organizationId, status])
+  @@index([organizationId, type])
+  @@index([organizationId, severity])
+}
+
+model IntelligenceAlertEvidence {
+  id               String            @id @default(cuid())
+  alertId          String
+  sourceArtifactId String
+  graphNodeId      String?
+  graphEdgeId      String?
+  quote            String
+  confidence       Float
+  metadata         Json              @default("{}")
+  createdAt        DateTime          @default(now())
+  alert            IntelligenceAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  sourceArtifact   SourceArtifact    @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  graphNode        GraphNode?        @relation(fields: [graphNodeId], references: [id], onDelete: SetNull)
+  graphEdge        GraphEdge?        @relation(fields: [graphEdgeId], references: [id], onDelete: SetNull)
+
+  @@index([alertId])
+  @@index([sourceArtifactId])
+  @@index([graphNodeId])
+  @@index([graphEdgeId])
+}
+
+model AlertFeedback {
+  id             String            @id @default(cuid())
+  alertId        String
+  organizationId String
+  userId         String?
+  useful         Boolean?
+  correct        Boolean?
+  actionTaken    Boolean?
+  resolved       Boolean?
+  note           String            @default("")
+  createdAt      DateTime          @default(now())
+  alert          IntelligenceAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user           User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([alertId])
+}
+
+model RiskScore {
+  id                  String       @id @default(cuid())
+  organizationId      String
+  type                RiskType
+  subjectType         String
+  subjectId           String
+  subjectName         String
+  score               Int
+  level               RiskLevel
+  reason              String
+  confidence          Float
+  recommendedAction   String
+  relatedGraphNodeIds String[]
+  relatedArtifactIds  String[]
+  evidence            Json         @default("[]")
+  metadata            Json         @default("{}")
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  proposedActions     ProposedAction[]
+
+  @@unique([organizationId, type, subjectId])
+  @@index([organizationId, level])
+  @@index([organizationId, type])
+}
+
+model ProposedAction {
+  id                  String                   @id @default(cuid())
+  organizationId      String
+  type                ActionType
+  title               String
+  description         String
+  targetIntegration   String
+  inputPayload        Json                     @default("{}")
+  previewOutput       String
+  status              ActionStatus             @default(proposed)
+  requiredPermissions String[]
+  relatedAlertId      String?
+  relatedRiskScoreId  String?
+  relatedReportId     String?
+  relatedGraphNodeIds String[]
+  relatedArtifactIds  String[]
+  confidence          Float
+  dedupeKey           String
+  createdById         String?
+  approvedById        String?
+  executedAt          DateTime?
+  auditMetadata       Json                     @default("{}")
+  rejectionReason     String                   @default("")
+  errorDetails        String                   @default("")
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  relatedAlert        IntelligenceAlert?       @relation(fields: [relatedAlertId], references: [id], onDelete: SetNull)
+  relatedRiskScore    RiskScore?               @relation(fields: [relatedRiskScoreId], references: [id], onDelete: SetNull)
+  relatedReport       OperatingReport?         @relation(fields: [relatedReportId], references: [id], onDelete: SetNull)
+  createdBy           User?                    @relation("ActionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy          User?                    @relation("ActionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  evidence            ProposedActionEvidence[]
+  approvals           ActionApproval[]
+  executions          ActionExecution[]
+  workflowRuns        WorkflowRunAction[]
+
+  @@unique([organizationId, dedupeKey])
+  @@index([organizationId, status])
+  @@index([organizationId, type])
+  @@index([relatedAlertId])
+  @@index([relatedRiskScoreId])
+}
+
+model ProposedActionEvidence {
+  id               String         @id @default(cuid())
+  actionId         String
+  sourceArtifactId String
+  graphNodeId      String?
+  graphEdgeId      String?
+  quote            String
+  confidence       Float
+  metadata         Json           @default("{}")
+  createdAt        DateTime       @default(now())
+  action           ProposedAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  sourceArtifact   SourceArtifact @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  graphNode        GraphNode?     @relation(fields: [graphNodeId], references: [id], onDelete: SetNull)
+  graphEdge        GraphEdge?     @relation(fields: [graphEdgeId], references: [id], onDelete: SetNull)
+
+  @@index([actionId])
+  @@index([sourceArtifactId])
+  @@index([graphNodeId])
+  @@index([graphEdgeId])
+}
+
+model ActionApproval {
+  id              String                 @id @default(cuid())
+  actionId        String
+  organizationId  String
+  userId          String?
+  decision        ActionApprovalDecision
+  reason          String                 @default("")
+  payloadSnapshot Json                   @default("{}")
+  createdAt       DateTime               @default(now())
+  action          ProposedAction         @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  user            User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actionId])
+}
+
+model ActionExecution {
+  id              String                @id @default(cuid())
+  actionId        String
+  organizationId  String
+  status          ActionExecutionStatus
+  adapter         String
+  requestPayload  Json                  @default("{}")
+  result          Json                  @default("{}")
+  errorDetails    String                @default("")
+  createdAt       DateTime              @default(now())
+  action          ProposedAction        @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([actionId])
+}
+
+model ActionTemplate {
+  id                  String       @id @default(cuid())
+  organizationId      String
+  actionType          ActionType
+  targetIntegration   String
+  title               String
+  description         String
+  defaultPayload      Json         @default("{}")
+  requiredPermissions String[]
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, actionType, targetIntegration])
+  @@index([organizationId, actionType])
+}
+
+model OperatingWorkflow {
+  id             String                 @id @default(cuid())
+  organizationId String
+  type           WorkflowType
+  title          String
+  description    String
+  cadence        String                 @default("")
+  metadata       Json                   @default("{}")
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  runs           OperatingWorkflowRun[]
+
+  @@unique([organizationId, type])
+  @@index([organizationId, type])
+}
+
+model OperatingWorkflowRun {
+  id                  String                      @id @default(cuid())
+  organizationId      String
+  workflowId          String?
+  type                WorkflowType
+  title               String
+  brief               String
+  status              WorkflowRunStatus           @default(generated)
+  createdById         String?
+  relatedAlertIds     String[]
+  relatedRiskScoreIds String[]
+  relatedActionIds    String[]
+  metadata            Json                        @default("{}")
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  organization        Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflow            OperatingWorkflow?          @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  createdBy           User?                       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  steps               OperatingWorkflowStep[]
+  evidence            OperatingWorkflowEvidence[]
+  actions             WorkflowRunAction[]
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, type])
+}
+
+model OperatingWorkflowStep {
+  id        String                      @id @default(cuid())
+  runId     String
+  title     String
+  summary   String
+  sortOrder Int
+  status    String                      @default("generated")
+  metadata  Json                        @default("{}")
+  createdAt DateTime                    @default(now())
+  run       OperatingWorkflowRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
+  evidence  OperatingWorkflowEvidence[]
+
+  @@index([runId, sortOrder])
+}
+
+model OperatingWorkflowEvidence {
+  id               String                 @id @default(cuid())
+  runId            String
+  stepId           String?
+  sourceArtifactId String
+  graphNodeId      String?
+  graphEdgeId      String?
+  quote            String
+  confidence       Float
+  metadata         Json                   @default("{}")
+  createdAt        DateTime               @default(now())
+  run              OperatingWorkflowRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  step             OperatingWorkflowStep? @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  sourceArtifact   SourceArtifact         @relation(fields: [sourceArtifactId], references: [id], onDelete: Cascade)
+  graphNode        GraphNode?             @relation(fields: [graphNodeId], references: [id], onDelete: SetNull)
+  graphEdge        GraphEdge?             @relation(fields: [graphEdgeId], references: [id], onDelete: SetNull)
+
+  @@index([runId])
+  @@index([stepId])
+  @@index([sourceArtifactId])
+}
+
+model WorkflowRunAction {
+  id        String               @id @default(cuid())
+  runId     String
+  actionId  String
+  createdAt DateTime             @default(now())
+  run       OperatingWorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  action    ProposedAction       @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, actionId])
+  @@index([actionId])
+}

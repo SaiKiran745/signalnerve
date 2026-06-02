@@ -1,0 +1,162 @@
+import type { AuthenticatedUser, SourceArtifact } from "@/types/company-brain";
+import { listProposedActions } from "@/server/actions/service";
+import { getGraphSnapshot } from "@/server/graph/extraction-service";
+import { listIntelligenceAlerts, listRiskScores } from "@/server/intelligence/service";
+import {
+  listArtifactsForUser,
+  listChunks,
+  listConnections,
+  listEmbeddings,
+} from "@/server/memory/store";
+
+export type GitHubQASummary = {
+  artifactCount: number;
+  chunkCount: number;
+  embeddingCount: number;
+  sourceCoverage: {
+    issues: number;
+    pullRequests: number;
+    commentsIncluded: number;
+  };
+  missingFields: Record<string, number>;
+  syncErrors: string[];
+  duplicateCount: number;
+  lastSyncedAt?: string;
+  topLabels: Array<{ label: string; count: number }>;
+  topAuthors: Array<{ label: string; count: number }>;
+  sampleArtifacts: Array<{ id: string; title: string; url: string; kind: string }>;
+  graphExtraction: {
+    hasRun: boolean;
+    realNodeCount: number;
+    realEdgeCount: number;
+  };
+  realDataIntelligence: {
+    alertCount: number;
+    riskCount: number;
+    actionCount: number;
+  };
+};
+
+export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHubQASummary> {
+  const [artifacts, chunks, embeddings, connections, graph, alerts, risks, actions] =
+    await Promise.all([
+      listArtifactsForUser(user),
+      listChunks(user.organizationId),
+      listEmbeddings(user.organizationId),
+      listConnections(user),
+      getGraphSnapshot(user),
+      listIntelligenceAlerts(user),
+      listRiskScores(user),
+      listProposedActions(user),
+    ]);
+  const githubArtifacts = artifacts.filter((artifact) => artifact.sourceType === "GITHUB");
+  const githubArtifactIds = new Set(githubArtifacts.map((artifact) => artifact.id));
+  const githubChunks = chunks.filter((chunk) => githubArtifactIds.has(chunk.artifactId));
+  const githubChunkIds = new Set(githubChunks.map((chunk) => chunk.id));
+  const githubEmbeddings = embeddings.filter((embedding) => githubChunkIds.has(embedding.chunkId));
+  const githubConnection = connections.find((connection) => connection.sourceType === "GITHUB");
+
+  return {
+    artifactCount: githubArtifacts.length,
+    chunkCount: githubChunks.length,
+    embeddingCount: githubEmbeddings.length,
+    sourceCoverage: {
+      issues: githubArtifacts.filter((artifact) => artifact.kind === "ISSUE").length,
+      pullRequests: githubArtifacts.filter((artifact) => artifact.kind === "PULL_REQUEST").length,
+      commentsIncluded: githubArtifacts.filter((artifact) => artifact.metadata.commentsIncluded)
+        .length,
+    },
+    missingFields: missingFields(githubArtifacts),
+    syncErrors: githubConnection?.lastError ? [githubConnection.lastError] : [],
+    duplicateCount: duplicateCount(githubArtifacts),
+    lastSyncedAt: githubConnection?.lastSyncedAt,
+    topLabels: topValues(
+      githubArtifacts.flatMap((artifact) =>
+        Array.isArray(artifact.metadata.labels) ? artifact.metadata.labels.map(String) : [],
+      ),
+      "unlabeled",
+    ),
+    topAuthors: topValues(
+      githubArtifacts.map((artifact) => artifact.author || "deleted-user"),
+      "deleted-user",
+    ),
+    sampleArtifacts: githubArtifacts.slice(0, 6).map((artifact) => ({
+      id: artifact.id,
+      title: artifact.title,
+      url: artifact.url,
+      kind: artifact.kind,
+    })),
+    graphExtraction: {
+      hasRun: graph.nodes.length > 0,
+      realNodeCount: graph.nodes.filter((node) => node.metadata.realData === true).length,
+      realEdgeCount: graph.edges.filter((edge) => edge.metadata.githubReference).length,
+    },
+    realDataIntelligence: {
+      alertCount: alerts.filter((alert) => intersects(alert.relatedArtifactIds, githubArtifactIds))
+        .length,
+      riskCount: risks.filter((risk) => intersects(risk.relatedArtifactIds, githubArtifactIds))
+        .length,
+      actionCount: actions.filter((action) =>
+        intersects(action.relatedArtifactIds, githubArtifactIds),
+      ).length,
+    },
+  };
+}
+
+function missingFields(artifacts: SourceArtifact[]): Record<string, number> {
+  const fields = {
+    title: 0,
+    body: 0,
+    author: 0,
+    url: 0,
+    labels: 0,
+    assignees: 0,
+  };
+
+  for (const artifact of artifacts) {
+    if (!artifact.title) fields.title += 1;
+    if (!artifact.body) fields.body += 1;
+    if (!artifact.author) fields.author += 1;
+    if (!artifact.url) fields.url += 1;
+    if (!Array.isArray(artifact.metadata.labels) || artifact.metadata.labels.length === 0) {
+      fields.labels += 1;
+    }
+    if (!Array.isArray(artifact.metadata.assignees) || artifact.metadata.assignees.length === 0) {
+      fields.assignees += 1;
+    }
+  }
+
+  return fields;
+}
+
+function duplicateCount(artifacts: SourceArtifact[]): number {
+  const seen = new Set<string>();
+  let duplicates = 0;
+
+  for (const artifact of artifacts) {
+    const key = artifact.externalId;
+    if (seen.has(key)) {
+      duplicates += 1;
+    }
+    seen.add(key);
+  }
+
+  return duplicates;
+}
+
+function topValues(values: string[], fallback: string): Array<{ label: string; count: number }> {
+  const counts = new Map<string, number>();
+
+  for (const value of values) {
+    counts.set(value || fallback, (counts.get(value || fallback) ?? 0) + 1);
+  }
+
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([label, count]) => ({ label, count }));
+}
+
+function intersects(values: string[], candidates: Set<string>): boolean {
+  return values.some((value) => candidates.has(value));
+}
