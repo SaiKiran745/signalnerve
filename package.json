@@ -5,7 +5,7 @@
   "description": "Company Brain is an AI operating system foundation for AI-native companies.",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
