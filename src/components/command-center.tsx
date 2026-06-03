@@ -3,9 +3,16 @@
 import Link from "next/link";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
+import {
+  EmptyState,
+  InsightCard,
+  MetricCard,
+  RiskBadge,
+  TimelineItem,
+} from "@/components/premium-ui";
 import type { CommandCenterSummary } from "@/types/company-brain";
 
-export function CommandCenter() {
+export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean }) {
   const [summary, setSummary] = useState<CommandCenterSummary | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -54,14 +61,16 @@ export function CommandCenter() {
 
   return (
     <section className="stack">
-      <div className="action-bar">
-        <button className="primary-button" disabled={isRunning} onClick={() => void runDemo()}>
-          Run Company Brain Demo
-        </button>
-        <span className="muted">
-          {isRunning ? "Running demo..." : "Demo mode uses labeled mock company data."}
-        </span>
-      </div>
+      {demoEnabled ? (
+        <div className="action-bar command-bar">
+          <button className="primary-button" disabled={isRunning} onClick={() => void runDemo()}>
+            Run SignalNerve Demo
+          </button>
+          <span className="muted">
+            {isRunning ? "Building workspace..." : "Guided sample data"}
+          </span>
+        </div>
+      ) : null}
       {authMessage ? (
         <article className="panel warning-panel">
           <h2>{authMessage}</h2>
@@ -72,51 +81,74 @@ export function CommandCenter() {
       ) : null}
 
       <div className="dashboard-grid">
-        <article className="panel">
-          <span className="metric">{summary?.health.score ?? 0}</span>
-          <h2>Company health</h2>
-          <p>{summary?.health.summary ?? "Run the demo to generate an operating summary."}</p>
-        </article>
-        <article className="panel">
-          <span className="metric">{summary?.activeAlerts.length ?? 0}</span>
-          <h2>Needs attention</h2>
-          <p>Active intelligence alerts backed by source evidence.</p>
-        </article>
-        <article className="panel">
-          <span className="metric">{summary?.pendingActions.length ?? 0}</span>
-          <h2>Pending approvals</h2>
-          <p>Safe actions waiting for a human decision.</p>
-        </article>
+        <MetricCard
+          label="Company health"
+          value={summary?.health.score ?? 0}
+          detail={
+            summary?.health.summary ?? "Connect a source to create your first operating view."
+          }
+        />
+        <MetricCard
+          label="Risks need attention"
+          value={summary?.activeAlerts.length ?? 0}
+          detail="Active intelligence with evidence."
+        />
+        <MetricCard
+          label="Waiting for approval"
+          value={summary?.pendingActions.length ?? 0}
+          detail="Human-reviewed actions only."
+        />
       </div>
 
       <div className="detail-grid">
         <Panel title="Active intelligence">
-          {(summary?.activeAlerts ?? []).map((alert) => (
-            <Link className="citation" href={`/alerts/${alert.id}`} key={alert.id}>
-              <strong>{alert.title}</strong>
-              <span>{alert.suggestedAction}</span>
-            </Link>
-          ))}
+          {(summary?.activeAlerts ?? []).length ? (
+            (summary?.activeAlerts ?? [])
+              .slice(0, 3)
+              .map((alert) => (
+                <InsightCard
+                  title={alert.title}
+                  body={alert.suggestedAction}
+                  href={`/alerts/${alert.id}` as Route}
+                  key={alert.id}
+                />
+              ))
+          ) : (
+            <EmptyState
+              title="No active risks yet"
+              body="Connect a source and generate intelligence to surface what needs attention."
+            />
+          )}
         </Panel>
 
         <Panel title="Highest risks">
-          {(summary?.highestRisks ?? []).map((risk) => (
-            <div className="citation" key={risk.id}>
-              <strong>
-                {risk.subjectName}: {risk.level}
-              </strong>
+          {(summary?.highestRisks ?? []).slice(0, 3).map((risk) => (
+            <div className="citation insight-card" key={risk.id}>
+              <RiskBadge level={risk.level} />
+              <strong>{risk.subjectName}</strong>
               <span>{risk.reason}</span>
             </div>
           ))}
         </Panel>
 
         <Panel title="Pending action approvals">
-          {(summary?.pendingActions ?? []).map((action) => (
-            <Link className="citation" href={`/actions/${action.id}`} key={action.id}>
-              <strong>{action.title}</strong>
-              <span>{action.previewOutput.split("\n")[0]}</span>
-            </Link>
-          ))}
+          {(summary?.pendingActions ?? []).length ? (
+            (summary?.pendingActions ?? [])
+              .slice(0, 3)
+              .map((action) => (
+                <InsightCard
+                  title={action.title}
+                  body={action.previewOutput.split("\n")[0] ?? "Review preview"}
+                  href={`/actions/${action.id}` as Route}
+                  key={action.id}
+                />
+              ))
+          ) : (
+            <EmptyState
+              title="No approvals waiting"
+              body="Generate intelligence to find recommended actions."
+            />
+          )}
         </Panel>
 
         <Panel title="Operating signals">
@@ -143,31 +175,16 @@ export function CommandCenter() {
         </Panel>
       </div>
 
-      {summary?.demoNarrative ? (
-        <article className="panel">
-          <h2>Demo narrative</h2>
-          <div className="graph-list">
-            {Object.entries(summary.demoNarrative).map(([label, value]) => (
-              <div className="citation" key={label}>
-                <strong>{label}</strong>
-                <span>{value}</span>
-              </div>
-            ))}
-          </div>
-        </article>
-      ) : null}
-
       <article className="panel">
-        <h2>Activity timeline</h2>
-        <div className="graph-list">
+        <h2>Recent activity</h2>
+        <div className="timeline">
           {(summary?.activity ?? []).map((event) => (
-            <div className="citation" key={event.id}>
-              <strong>{event.action}</strong>
-              <span>
-                {event.subjectType} {event.subjectId ? `#${event.subjectId}` : ""} ·{" "}
-                {new Date(event.createdAt).toLocaleString()}
-              </span>
-            </div>
+            <TimelineItem
+              title={event.action}
+              detail={event.subjectType}
+              time={new Date(event.createdAt).toLocaleString()}
+              key={event.id}
+            />
           ))}
         </div>
       </article>

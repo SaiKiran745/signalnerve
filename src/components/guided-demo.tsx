@@ -5,13 +5,13 @@ import { useState } from "react";
 import type { CommandCenterSummary } from "@/types/company-brain";
 
 const demoSteps = [
-  "Connect demo sources",
+  "Connect sample sources",
   "Ingest company memory",
   "Extract operational graph",
   "Detect risks and alerts",
   "Generate operating report",
   "Propose actions",
-  "Approve and execute one mock action",
+  "Approve and execute one simulation action",
   "Show audit trail",
 ];
 
@@ -52,7 +52,7 @@ export function GuidedDemo() {
     <section className="stack">
       <div className="action-bar">
         <button className="primary-button" disabled={isRunning} onClick={() => void runDemo()}>
-          Run Company Brain Demo
+          Run SignalNerve Demo
         </button>
         <Link className="secondary-button" href="/demo/script">
           Demo script
@@ -92,12 +92,12 @@ export function GuidedDemo() {
         <article className="panel">
           <h2>Why this is not enterprise search</h2>
           <p>
-            Search returns documents. Company Brain turns source activity into memory, graph-backed
+            Search returns documents. SignalNerve turns source activity into memory, graph-backed
             risks, operating reports, recommended actions, approval workflows, and an audit trail.
           </p>
           <p className="muted">
-            The demo uses mock data, but the same adapter, repository, graph, intelligence, action,
-            workflow, and audit paths are used by the app.
+            The demo uses labeled sample data, while preserving the same memory, graph,
+            intelligence, action, workflow, and audit paths used by the app.
           </p>
         </article>
       </div>
@@ -114,7 +114,7 @@ export function GuidedDemo() {
             ))}
           </div>
           <div className="action-bar">
-            <Link className="secondary-button" href="/">
+            <Link className="secondary-button" href="/command-center">
               Open command center
             </Link>
             <Link className="secondary-button" href="/activity">

@@ -7,7 +7,7 @@ describe("YC demo and pitch surfaces", () => {
     const root = process.cwd();
 
     expect(fs.readFileSync(path.join(root, "src/app/demo/page.tsx"), "utf8")).toContain(
-      "Run the Company Brain loop",
+      "Run the SignalNerve loop",
     );
     expect(fs.readFileSync(path.join(root, "src/app/pitch/page.tsx"), "utf8")).toContain("Problem");
     expect(fs.readFileSync(path.join(root, "src/app/proof/page.tsx"), "utf8")).toContain(
@@ -17,7 +17,7 @@ describe("YC demo and pitch surfaces", () => {
       "GitHub ingestion quality",
     );
     expect(fs.readFileSync(path.join(root, "src/app/trust/page.tsx"), "utf8")).toContain(
-      "Trust and Security",
+      "Evidence, approval, and traceability",
     );
     expect(fs.readFileSync(path.join(root, "docs/DEMO_SCRIPT.md"), "utf8")).toContain(
       "2-minute demo",

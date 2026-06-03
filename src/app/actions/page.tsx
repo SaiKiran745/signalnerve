@@ -1,17 +1,17 @@
 import { ActionsControlPanel } from "@/components/actions-control-panel";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 export default function ActionsPage() {
+  const flags = getFeatureFlags();
+
   return (
     <>
       <section className="page-header">
         <span className="eyebrow">Actions</span>
-        <h1>Permissioned agent actions</h1>
-        <p>
-          Preview, edit, approve, reject, and execute demo-safe actions proposed from alerts, risks,
-          graph evidence, and source artifacts. No meaningful action executes without approval.
-        </p>
+        <h1>Review what SignalNerve recommends next</h1>
+        <p>Preview, edit, approve, reject, and execute only after human review.</p>
       </section>
-      <ActionsControlPanel />
+      <ActionsControlPanel mockActionsEnabled={flags.mockActions} />
     </>
   );
 }

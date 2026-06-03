@@ -5,7 +5,7 @@ const sections = [
   },
   {
     title: "Solution",
-    body: "Company Brain ingests source activity, creates cited company memory, extracts an operational graph, detects gaps, proposes actions, and keeps every step traceable.",
+    body: "SignalNerve ingests source activity, creates cited company memory, extracts an operational graph, detects gaps, proposes actions, and keeps every step traceable.",
   },
   {
     title: "Why now",
@@ -21,7 +21,7 @@ const sections = [
   },
   {
     title: "Why existing tools are insufficient",
-    body: "Search tools find artifacts. BI tools need structured inputs. Project tools track assigned work. Company Brain connects source evidence to operating decisions and action workflows.",
+    body: "Search tools find artifacts. BI tools need structured inputs. Project tools track assigned work. SignalNerve connects source evidence to operating decisions and action workflows.",
   },
   {
     title: "Current technical status",
@@ -29,7 +29,7 @@ const sections = [
   },
   {
     title: "Next milestones",
-    body: "Real GitHub sync rollout, production auth provider wiring, Slack/Linear OAuth, pgvector ranking in production, onboarding for early design partners, and SOC2-oriented controls.",
+    body: "Real GitHub rollout, production auth provider wiring, Slack/Linear OAuth, stronger retrieval ranking, onboarding for early design partners, and SOC2-oriented controls.",
   },
 ];
 
@@ -38,7 +38,7 @@ export default function PitchPage() {
     <>
       <section className="page-header">
         <span className="eyebrow">Internal pitch</span>
-        <h1>Company Brain is an AI operating system for company memory and execution</h1>
+        <h1>SignalNerve is an AI operating system for company memory and execution</h1>
         <p>
           Built for YC-style clarity: what hurts, why this product exists, how the loop works, and
           what is real today.

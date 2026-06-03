@@ -2,87 +2,75 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { CommandInput, EmptyState, EvidenceChip } from "@/components/premium-ui";
 import type { MemoryQueryResult } from "@/types/company-brain";
 
 const exampleQuestions = [
-  "What is going wrong this week?",
-  "What actions should I take next?",
-  "Which actions are waiting for approval?",
-  "Which alerts have proposed actions?",
-  "What actions were executed this week?",
-  "What should I focus on today?",
-  "Run my weekly leadership review.",
-  "Which risks have no actions?",
-  "Which actions are waiting on me?",
-  "Give me a founder-level company update.",
-  "Prepare a product planning brief.",
+  "What changed this week?",
   "What needs my attention?",
-  "Which customer promises are at risk?",
-  "What work is disconnected from customer value?",
-  "Which repeated issues have no owner?",
-  "Which decisions have no follow-up?",
-  "Which projects are blocked?",
-  "What decisions were made this week?",
-  "What is blocking engineering?",
-  "What customer issues appeared repeatedly?",
-  "What changed in the product roadmap?",
-  "What promises were made but not followed up?",
-  "What are the most common open issues?",
-  "Which PRs are connected to customer or product problems?",
-  "What work is stale?",
-  "What bugs are repeated?",
-  "Which issues have no owner?",
-  "What changed in this repo recently?",
-  "Which closed PRs resolved important issues?",
+  "Which work is stale?",
   "What should the engineering team focus on?",
+  "Which risks have no owner?",
+  "Prepare a founder update.",
 ];
 
-export function AskCompanyMemory() {
+export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean }) {
   const [question, setQuestion] = useState(exampleQuestions[0] ?? "");
   const [result, setResult] = useState<MemoryQueryResult | null>(null);
   const [isAsking, setIsAsking] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   async function askMemory(nextQuestion = question) {
     setQuestion(nextQuestion);
     setIsAsking(true);
+    setErrorMessage("");
     const response = await fetch("/api/memory/query", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: nextQuestion }),
     });
-    const data = (await response.json()) as MemoryQueryResult;
+    const data = (await response.json()) as MemoryQueryResult & { error?: string };
+    if (!response.ok) {
+      setResult(null);
+      setErrorMessage(data.error ?? "Unable to answer right now.");
+      setIsAsking(false);
+      return;
+    }
     setResult(data);
     setIsAsking(false);
   }
 
   async function seedAndAsk(nextQuestion: string) {
-    await fetch("/api/demo/run", { method: "POST" });
+    if (demoEnabled) {
+      await fetch("/api/demo/run", { method: "POST" });
+    }
     await askMemory(nextQuestion);
   }
 
   return (
     <section className="ask-layout">
-      <div className="panel">
+      <div className="panel ask-command-panel">
         <label className="field-label" htmlFor="question">
-          Question
+          Ask
         </label>
-        <textarea
-          id="question"
+        <CommandInput
           value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          rows={5}
+          onChange={setQuestion}
+          placeholder="Ask what changed, what is blocked, or what needs attention."
         />
         <div className="action-bar">
           <button className="primary-button" onClick={() => void askMemory()} disabled={isAsking}>
-            Ask memory
+            Ask SignalNerve
           </button>
-          <button
-            className="secondary-button"
-            onClick={() => void seedAndAsk(question)}
-            disabled={isAsking}
-          >
-            Run demo and ask
-          </button>
+          {demoEnabled ? (
+            <button
+              className="secondary-button"
+              onClick={() => void seedAndAsk(question)}
+              disabled={isAsking}
+            >
+              Load sample answer
+            </button>
+          ) : null}
         </div>
         <div className="example-list">
           {exampleQuestions.map((example) => (
@@ -101,12 +89,17 @@ export function AskCompanyMemory() {
       <div className="panel">
         <div className="row-between">
           <h2>Answer</h2>
-          {result ? <span className="status-pill">{result.confidence}</span> : null}
+          {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
         </div>
-        {result ? (
+        {errorMessage ? (
+          <EmptyState title="Unable to answer" body={errorMessage} />
+        ) : result ? (
           <>
             <p className="answer-text">{result.answer}</p>
-            <p className="muted">{result.evidenceLabel}</p>
+            <details className="disclosure">
+              <summary>Evidence details</summary>
+              <p className="muted">{result.evidenceLabel}</p>
+            </details>
             {result.relatedActions?.length ? (
               <RelatedList title="Related actions">
                 {result.relatedActions.map((action) => (
@@ -157,11 +150,26 @@ export function AskCompanyMemory() {
             </div>
           </>
         ) : (
-          <p className="muted">Ask a question to retrieve cited evidence from company memory.</p>
+          <EmptyState
+            title="Ask your first operating question"
+            body="Ask SignalNerve what changed, what is blocked, or what needs attention."
+          />
         )}
       </div>
     </section>
   );
+}
+
+function friendlyEvidence(confidence: MemoryQueryResult["confidence"]) {
+  if (confidence === "high") {
+    return "Strong evidence";
+  }
+
+  if (confidence === "medium") {
+    return "Some evidence";
+  }
+
+  return "Needs review";
 }
 
 function RelatedList({ title, children }: { title: string; children: ReactNode }) {

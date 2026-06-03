@@ -1,38 +1,68 @@
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getSettingsSummary } from "@/server/operating/service";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 export const dynamic = "force-dynamic";
 
 export default function SettingsPage() {
+  const flags = getFeatureFlags();
   const settings = getSettingsSummary(getPlaceholderSession());
+  const organizationName = settings.organization.name.replace(
+    "Local Demo Organization",
+    "SignalNerve Workspace",
+  );
 
   return (
     <>
       <section className="page-header">
         <span className="eyebrow">Settings</span>
-        <h1>Admin and security foundation</h1>
+        <h1>Workspace controls</h1>
         <p>
-          Placeholder settings for organization, storage, user role, permissions, retention,
-          approval policy, and integration mode.
+          Manage workspace identity, source posture, security policy, and developer diagnostics.
         </p>
       </section>
-      <section className="panel warning-panel">
-        <span className="source-type">Trust and security posture</span>
-        <h2>Controlled design-partner readiness</h2>
-        <p>
-          SignalNerve is ready for one scoped GitHub repository in a controlled workspace. GitHub
-          tokens are still stored in plaintext, demo fallback auth may be active locally, and source
-          data is encrypted only by database/provider defaults until encrypted secret storage and
-          production retention controls are added.
-        </p>
-      </section>
-      <section className="detail-grid">
-        {Object.entries(settings).map(([key, value]) => (
-          <article className="panel" key={key}>
-            <h2>{key}</h2>
-            <pre className="code-block">{JSON.stringify(value, null, 2)}</pre>
+
+      <section className="settings-tabs">
+        <article className="panel">
+          <span className="source-type">Workspace</span>
+          <h2>Organization</h2>
+          <dl className="metadata-list">
+            <div>
+              <dt>Name</dt>
+              <dd>{organizationName}</dd>
+            </div>
+            <div>
+              <dt>Current user</dt>
+              <dd>{settings.currentUser.email}</dd>
+            </div>
+            <div>
+              <dt>Role</dt>
+              <dd>{settings.currentUser.role}</dd>
+            </div>
+          </dl>
+        </article>
+
+        <article className="panel">
+          <span className="source-type">Sources</span>
+          <h2>Connected data</h2>
+          <p>Connect one read-only GitHub repository first. More source setup flows can follow.</p>
+        </article>
+
+        <article className="panel">
+          <span className="source-type">Security</span>
+          <h2>Approval policy</h2>
+          <p>
+            Recommendations can be previewed and edited. Meaningful actions require human approval.
+          </p>
+        </article>
+
+        {flags.developerStatus ? (
+          <article className="panel developer-panel">
+            <span className="source-type">Developer</span>
+            <h2>Runtime details</h2>
+            <pre className="code-block">{JSON.stringify(settings, null, 2)}</pre>
           </article>
-        ))}
+        ) : null}
       </section>
     </>
   );

@@ -1,12 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import type { ActionStatus, ProposedAction } from "@/types/company-brain";
+import { useEffect, useState } from "react";
+import type { Route } from "next";
+import { ActionCard, EmptyState } from "@/components/premium-ui";
+import type { ProposedAction } from "@/types/company-brain";
 
-export function ActionsControlPanel() {
+export function ActionsControlPanel({
+  mockActionsEnabled = true,
+}: {
+  mockActionsEnabled?: boolean;
+}) {
   const [actions, setActions] = useState<ProposedAction[]>([]);
-  const [status, setStatus] = useState<ActionStatus | "all">("all");
   const [isProposing, setIsProposing] = useState(false);
 
   async function loadActions() {
@@ -31,60 +35,67 @@ export function ActionsControlPanel() {
     void loadActions();
   }, []);
 
-  const visibleActions = useMemo(
-    () => (status === "all" ? actions : actions.filter((action) => action.status === status)),
-    [actions, status],
-  );
+  const waiting = actions.filter((action) => action.status === "pending_approval");
+  const ready = actions.filter((action) => action.status === "approved");
+  const executed = actions.filter((action) => action.status === "executed");
+  const rejected = actions.filter((action) => action.status === "rejected");
+  const failed = actions.filter((action) => action.status === "failed");
 
   return (
     <section className="stack">
       <div className="action-bar">
-        <div className="segmented-control" aria-label="Action status filter">
-          {(["all", "pending_approval", "approved", "executed", "rejected", "failed"] as const).map(
-            (item) => (
-              <button
-                className={status === item ? "is-active" : ""}
-                key={item}
-                onClick={() => setStatus(item)}
-              >
-                {item}
-              </button>
-            ),
-          )}
-        </div>
+        {mockActionsEnabled ? (
+          <span className="status-pill">Simulation mode: no external tool will be changed</span>
+        ) : (
+          <span className="status-pill">Approval required before execution</span>
+        )}
         <button
           className="primary-button"
           disabled={isProposing}
           onClick={() => void proposeActions()}
         >
-          Propose safe actions
+          Generate recommendations
         </button>
       </div>
 
-      <div className="artifact-list">
-        {visibleActions.map((action) => (
-          <Link className="artifact-row" href={`/actions/${action.id}`} key={action.id}>
-            <div>
-              <span className="source-type">{action.type}</span>
-              <h2>{action.title}</h2>
-              <p>{action.description}</p>
-            </div>
-            <div className="artifact-meta">
-              <span>{action.status}</span>
-              <span>{action.targetIntegration}</span>
-              <span>{Math.round(action.confidence * 100)}%</span>
-            </div>
-          </Link>
+      {actions.length === 0 ? (
+        <EmptyState
+          title="No actions waiting"
+          body="Generate intelligence to find recommended actions."
+        />
+      ) : null}
+
+      <ActionSection title="Waiting for approval" actions={waiting} />
+      <ActionSection title="Ready to execute" actions={ready} />
+      <ActionSection title="Executed" actions={executed} />
+      <ActionSection title="Rejected" actions={rejected} />
+      <ActionSection title="Failed" actions={failed} />
+    </section>
+  );
+}
+
+function ActionSection({ title, actions }: { title: string; actions: ProposedAction[] }) {
+  if (!actions.length) {
+    return null;
+  }
+
+  return (
+    <article className="panel">
+      <div className="row-between">
+        <h2>{title}</h2>
+        <span className="status-pill">{actions.length}</span>
+      </div>
+      <div className="artifact-list action-list">
+        {actions.map((action) => (
+          <ActionCard
+            title={action.title}
+            body={action.description}
+            status={action.status}
+            href={`/actions/${action.id}` as Route}
+            key={action.id}
+          />
         ))}
       </div>
-
-      {visibleActions.length === 0 ? (
-        <div className="empty-state">
-          <p>
-            Propose actions after alerts and risk scores exist. No action executes without approval.
-          </p>
-        </div>
-      ) : null}
-    </section>
+    </article>
   );
 }

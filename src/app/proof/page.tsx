@@ -64,11 +64,11 @@ export default async function ProofPage() {
 
       <div className="detail-grid">
         <article className="panel">
-          <h2>Demo mode proof</h2>
+          <h2>Sample workspace proof</h2>
           <p>
-            Demo mode still runs the full Company Brain loop: seed memory, extract graph, detect
-            alerts, score risk, generate reports, propose actions, execute approved mock actions,
-            and record the audit trail.
+            The guided sample workspace runs the full SignalNerve loop: capture memory, extract the
+            graph, detect alerts, score risk, generate reports, propose actions, execute approved
+            simulation actions, and record the audit trail.
           </p>
           <div className="mini-list">
             <Link href="/demo">Run guided demo</Link>

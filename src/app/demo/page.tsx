@@ -5,11 +5,8 @@ export default function DemoPage() {
     <>
       <section className="page-header">
         <span className="eyebrow">YC demo</span>
-        <h1>Run the Company Brain loop</h1>
-        <p>
-          A guided path from raw company activity to memory, graph, risks, report, proposed action,
-          approval, execution, and audit trail.
-        </p>
+        <h1>Run the SignalNerve loop</h1>
+        <p>From source activity to evidence-backed risk, action, approval, and audit trail.</p>
       </section>
       <GuidedDemo />
     </>

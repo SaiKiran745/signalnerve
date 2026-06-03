@@ -1,94 +1,48 @@
 import Link from "next/link";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getStorageRuntime } from "@/server/runtime/storage-mode";
 
-const trustSections = [
+const trustCards = [
   {
-    title: "Data SignalNerve ingests",
-    body: "Configured sources can ingest normalized work artifacts such as GitHub issues, pull requests, comments, labels, authors, assignees, source URLs, and demo artifacts from Slack, Linear/Jira, Notion, and meetings.",
+    title: "Read-only first",
+    body: "SignalNerve starts by reading connected work sources. It does not write to GitHub in the current real-source flow.",
   },
   {
-    title: "Data not ingested by default",
-    body: "SignalNerve does not ingest every tool in a workspace by default, does not perform broad repository discovery, and does not ingest customer data unless a source is explicitly connected or demo data is seeded.",
+    title: "Evidence-backed answers",
+    body: "Answers, alerts, reports, actions, and graph relationships point back to source artifacts and evidence quotes.",
   },
   {
-    title: "Read-only-first policy",
-    body: "The current real GitHub path is read-only. No GitHub write action is performed in this phase. Permissioned actions still use demo/mock adapters and require human approval before execution.",
+    title: "Human approval",
+    body: "Meaningful actions are previewed and approval-gated before execution.",
   },
   {
-    title: "Organization scoping",
-    body: "Memory, graph, reports, alerts, risks, actions, workflows, and audit logs are stored with organization IDs and queried through organization-scoped repository methods.",
+    title: "Audit trail",
+    body: "Source syncs, queries, graph extraction, alerts, approvals, executions, and workflow runs are logged.",
   },
   {
-    title: "Audit logs and traceability",
-    body: "Ingestion, queries, graph extraction, report generation, alert/risk creation, feedback, action approval, execution, workflow runs, and source connect/disconnect events write audit records.",
+    title: "Data deletion",
+    body: "Connected GitHub data can be disconnected and removed for the current workspace.",
   },
   {
-    title: "Citations and evidence",
-    body: "Answers, graph nodes, graph edges, reports, alerts, risks, actions, and workflow briefs carry source artifacts, evidence quotes, and confidence labels where available.",
-  },
-  {
-    title: "Human approval before actions",
-    body: "Meaningful actions are previewable and approval-gated. The product records edits, approvals, rejections, executions, and failures before anything leaves the system.",
-  },
-  {
-    title: "Demo data vs real data labels",
-    body: "Demo flows are clearly labeled. Real GitHub ingestion is gated by ALLOW_REAL_GITHUB_INGESTION=true and shown separately in the proof and QA surfaces.",
-  },
-  {
-    title: "Deletion controls",
-    body: "GitHub disconnect deletes imported GitHub artifacts for the current organization and records the event. Full retention policy controls are still a production-readiness item.",
-  },
-  {
-    title: "No customer-data training policy",
-    body: "Customer and workspace data is not used for model training unless explicitly allowed by the organization and reflected in a future contractual policy.",
+    title: "Current limitations",
+    body: "Built toward SOC 2-ready controls. Not SOC 2 certified yet.",
   },
 ];
 
 export default function TrustPage() {
+  const flags = getFeatureFlags();
   const storage = getStorageRuntime();
-  const demoMode = process.env.AUTH_MODE !== "required";
-  const realGitHubEnabled = process.env.ALLOW_REAL_GITHUB_INGESTION === "true";
 
   return (
     <section className="stack">
       <header className="page-header">
-        <span className="eyebrow">Trust and Security</span>
-        <h1>How SignalNerve handles evidence, access, and actions</h1>
-        <p>
-          This is the current trust posture for controlled design-partner use. SignalNerve is SOC
-          2-ready in direction, but is not claiming SOC 2 compliance yet.
-        </p>
+        <span className="eyebrow">Trust</span>
+        <h1>Evidence, approval, and traceability by default</h1>
+        <p>SignalNerve is designed so teams can inspect why a recommendation exists.</p>
       </header>
 
-      <div className="detail-grid">
-        <WarningCard
-          title="Plaintext token storage"
-          body="GitHub tokens are stored in plaintext in this local readiness build. Use a fine-grained, read-only, single-repo token only."
-        />
-        <WarningCard
-          title={demoMode ? "Demo/dev auth mode" : "Protected auth mode"}
-          body={
-            demoMode
-              ? "AUTH_MODE is not required, so demo fallback identity can be used locally."
-              : "AUTH_MODE is required; routes expect signed-cookie or trusted-header identity."
-          }
-        />
-        <WarningCard
-          title={realGitHubEnabled ? "Real ingestion enabled" : "Real ingestion disabled"}
-          body={
-            realGitHubEnabled
-              ? "Real GitHub ingestion is enabled for this environment."
-              : "Set ALLOW_REAL_GITHUB_INGESTION=true only for a controlled real workspace."
-          }
-        />
-        <WarningCard
-          title="Database-default encryption"
-          body={`Storage is currently ${storage.label}. Source data encryption beyond database/provider defaults is not implemented yet.`}
-        />
-      </div>
-
       <div className="source-grid">
-        {trustSections.map((section) => (
+        {trustCards.map((section) => (
           <article className="panel" key={section.title}>
             <h2>{section.title}</h2>
             <p>{section.body}</p>
@@ -97,35 +51,44 @@ export default function TrustPage() {
       </div>
 
       <article className="panel">
-        <h2>Current production limitations</h2>
-        <div className="mini-list">
-          <span>Encrypted secret storage and GitHub OAuth are not implemented yet.</span>
-          <span>Slack, Linear/Jira, Notion, and meetings remain demo-ready adapters.</span>
-          <span>Enterprise SSO, retention automation, and DPA workflows are future work.</span>
-          <span>Broad production rollout should wait for hosted auth and encrypted secrets.</span>
-        </div>
+        <h2>Security details</h2>
+        <details className="disclosure">
+          <summary>What SignalNerve ingests</summary>
+          <p>
+            Configured sources can ingest normalized work artifacts such as issues, pull requests,
+            comments, labels, authors, assignees, URLs, and meeting or ticket content when
+            connected.
+          </p>
+        </details>
+        <details className="disclosure">
+          <summary>What is not ingested by default</summary>
+          <p>
+            SignalNerve does not crawl every workspace tool by default, does not perform broad
+            repository discovery, and does not ingest customer data unless a source is connected.
+          </p>
+        </details>
+        <details className="disclosure">
+          <summary>Token and encryption limitations</summary>
+          <p>
+            Use scoped, read-only tokens for real source setup. Encrypted secret storage and
+            automated retention controls are still production-hardening work.
+          </p>
+        </details>
+        {flags.developerStatus ? (
+          <details className="disclosure">
+            <summary>Developer diagnostics</summary>
+            <p>{storage.label}</p>
+          </details>
+        ) : null}
       </article>
 
       <article className="panel">
-        <h2>Related docs</h2>
+        <h2>Related</h2>
         <div className="mini-list">
-          <Link href="/settings">Settings posture</Link>
-          <Link href="/activity">Audit center</Link>
-          <a href="/api/health" target="_blank" rel="noreferrer">
-            Health endpoint
-          </a>
+          <Link href="/settings">Workspace settings</Link>
+          <Link href="/activity">Audit trail</Link>
         </div>
       </article>
     </section>
-  );
-}
-
-function WarningCard({ title, body }: { title: string; body: string }) {
-  return (
-    <article className="panel warning-panel">
-      <span className="source-type">READINESS WARNING</span>
-      <h2>{title}</h2>
-      <p>{body}</p>
-    </article>
   );
 }

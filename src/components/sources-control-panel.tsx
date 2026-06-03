@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SourceStatusCard } from "@/components/premium-ui";
 import type { SourceConnectionView, SourceType } from "@/types/company-brain";
 
 type SourcesResponse = {
@@ -8,7 +9,7 @@ type SourcesResponse = {
   connections: SourceConnectionView[];
 };
 
-export function SourcesControlPanel() {
+export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: boolean }) {
   const [connections, setConnections] = useState<SourceConnectionView[]>([]);
   const [isSyncing, setIsSyncing] = useState<string | null>(null);
   const [message, setMessage] = useState("No sources synced yet.");
@@ -79,18 +80,24 @@ export function SourcesControlPanel() {
 
   return (
     <section className="stack">
-      <div className="action-bar">
-        <button
-          className="primary-button"
-          onClick={() => void syncSource()}
-          disabled={Boolean(isSyncing)}
-        >
-          Sync all demo sources
-        </button>
+      <article className="panel onboarding-card">
+        <span className="eyebrow">Connect your first source</span>
+        <h2>Start with GitHub</h2>
+        <p>
+          Use read-only access to create your first company memory from issues, pull requests, and
+          comments.
+        </p>
+        <div className="onboarding-steps" aria-label="Source setup progress">
+          <span>1. Connect</span>
+          <span>2. Test</span>
+          <span>3. Choose scope</span>
+          <span>4. Sync</span>
+          <span>5. Ask</span>
+        </div>
         <span className="muted">{isSyncing ? "Syncing..." : message}</span>
-      </div>
+      </article>
 
-      <h2>Real sources</h2>
+      <h2>Available now</h2>
       <div className="source-grid">
         <GitHubCard
           connection={connections.find((connection) => connection.sourceType === "GITHUB")}
@@ -119,30 +126,42 @@ export function SourcesControlPanel() {
         />
       </div>
 
-      <h2>Demo sources</h2>
-      <div className="source-grid">
-        {connections
-          .filter((connection) => connection.sourceType !== "GITHUB")
-          .map((connection) => (
-            <SourceCard
-              connection={connection}
+      {demoEnabled ? (
+        <>
+          <div className="row-between">
+            <h2>Demo sources</h2>
+            <button
+              className="secondary-button"
+              onClick={() => void syncSource()}
               disabled={Boolean(isSyncing)}
-              onSync={() => void syncSource(connection.sourceType)}
-              key={connection.id}
-            />
-          ))}
-      </div>
+            >
+              Load sample workspace
+            </button>
+          </div>
+          <div className="source-grid">
+            {connections
+              .filter((connection) => connection.sourceType !== "GITHUB")
+              .map((connection) => (
+                <SourceCard
+                  connection={connection}
+                  disabled={Boolean(isSyncing)}
+                  onSync={() => void syncSource(connection.sourceType)}
+                  key={connection.id}
+                />
+              ))}
+          </div>
+        </>
+      ) : null}
 
       <h2>Coming soon</h2>
       <div className="source-grid">
-        {["Slack OAuth", "Linear/Jira OAuth", "Notion OAuth", "Transcript upload"].map((source) => (
-          <article className="panel" key={source}>
-            <div className="row-between">
-              <span className="source-type">{source}</span>
-              <span className="status-pill">coming soon</span>
-            </div>
-            <p>Adapter boundary exists. Real setup UI and OAuth will follow after GitHub.</p>
-          </article>
+        {["Slack", "Linear/Jira", "Notion", "Meeting transcripts"].map((source) => (
+          <SourceStatusCard
+            title={source}
+            status="Coming soon"
+            body="Connection flow planned after the first GitHub workspace proof."
+            key={source}
+          />
         ))}
       </div>
     </section>
@@ -159,20 +178,19 @@ function SourceCard({
   onSync: () => void;
 }) {
   return (
-    <article className="panel">
+    <article className="panel source-status-card">
       <div className="row-between">
-        <span className="source-type">{connection.sourceType}</span>
+        <h2>{connection.displayName}</h2>
         <span className="status-pill">{connection.status.toLowerCase()}</span>
       </div>
-      <h2>{connection.displayName}</h2>
       <p>
-        Demo source. {connection.artifactCount} artifacts
+        Sample workspace source. {connection.artifactCount} artifacts
         {connection.lastSyncedAt
           ? ` synced ${new Date(connection.lastSyncedAt).toLocaleString()}`
           : " ready to sync"}
       </p>
       <button className="secondary-button" onClick={onSync} disabled={disabled}>
-        Sync demo source
+        Sync source
       </button>
     </article>
   );
@@ -233,24 +251,15 @@ function GitHubCard({
   const firstRepository = repositoryMetadata[0];
 
   return (
-    <article className="panel">
+    <article className="panel github-setup-card">
       <div className="row-between">
-        <span className="source-type">GITHUB</span>
-        <span className="status-pill">{connection?.status.toLowerCase() ?? "disconnected"}</span>
+        <div>
+          <span className="source-type">GitHub</span>
+          <h2>Connect GitHub</h2>
+        </div>
+        <span className="status-pill">{connection?.status.toLowerCase() ?? "not connected"}</span>
       </div>
-      <h2>GitHub repository</h2>
-      <p>
-        Real source. Use a fine-grained read-only token for Issues and Pull Requests. Set
-        ALLOW_REAL_GITHUB_INGESTION=true before connecting a real repository.
-      </p>
-      <p className="muted">
-        Token storage is plaintext in this local readiness build. Use a scoped token for one repo
-        only.
-      </p>
-      <p className="muted">
-        Minimum permissions: repository metadata read, Issues read, Pull Requests read. No GitHub
-        write action is performed in this phase. Avoid broad classic tokens.
-      </p>
+      <p>Read-only recommended. Sync issues, pull requests, labels, authors, and comments.</p>
       <p className="muted">
         {connection?.artifactCount ?? 0} artifacts
         {connection?.lastSyncedAt
@@ -259,12 +268,15 @@ function GitHubCard({
         {connection?.lastError ? ` · ${connection.lastError}` : ""}
       </p>
       {typeof connection?.metadata?.tokenStorageWarning === "string" ? (
-        <p className="muted">{connection.metadata.tokenStorageWarning}</p>
+        <details className="disclosure warning-disclosure">
+          <summary>Security details</summary>
+          <p>{connection.metadata.tokenStorageWarning}</p>
+        </details>
       ) : null}
       {firstRepository ? (
-        <dl className="metadata-list">
+        <dl className="metadata-list repo-summary">
           <div>
-            <dt>Validated repo</dt>
+            <dt>Repository</dt>
             <dd>{String(firstRepository.fullName ?? repository)}</dd>
           </div>
           <div>
@@ -277,90 +289,99 @@ function GitHubCard({
           </div>
         </dl>
       ) : null}
-      <label className="field-label">
-        Repository
-        <input value={repository} onChange={(event) => onRepositoryChange(event.target.value)} />
-      </label>
-      <label className="field-label">
-        GitHub token
-        <input
-          type="password"
-          value={token}
-          onChange={(event) => onTokenChange(event.target.value)}
-          placeholder="ghp_..."
-        />
-      </label>
-      <div className="option-grid">
-        <label>
-          <input
-            type="checkbox"
-            checked={includeIssues}
-            onChange={(event) => onIncludeIssuesChange(event.target.checked)}
-          />
-          Issues
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={includePullRequests}
-            onChange={(event) => onIncludePullRequestsChange(event.target.checked)}
-          />
-          Pull requests
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeComments}
-            onChange={(event) => onIncludeCommentsChange(event.target.checked)}
-          />
-          Comments
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeClosed}
-            onChange={(event) => onIncludeClosedChange(event.target.checked)}
-          />
-          Closed items
-        </label>
-      </div>
-      <div className="form-grid">
+      <div className="form-grid two-column">
         <label className="field-label">
-          Updated after
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(event) => onDateFromChange(event.target.value)}
-          />
+          Repository
+          <input value={repository} onChange={(event) => onRepositoryChange(event.target.value)} />
         </label>
         <label className="field-label">
-          Updated before
+          Access token
           <input
-            type="date"
-            value={dateTo}
-            onChange={(event) => onDateToChange(event.target.value)}
-          />
-        </label>
-        <label className="field-label">
-          Max items
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={maxItems}
-            onChange={(event) => onMaxItemsChange(Number(event.target.value))}
+            type="password"
+            value={token}
+            onChange={(event) => onTokenChange(event.target.value)}
+            placeholder="Fine-grained read-only token"
           />
         </label>
       </div>
+      <details className="disclosure">
+        <summary>Advanced setup</summary>
+        <div className="option-grid">
+          <label>
+            <input
+              type="checkbox"
+              checked={includeIssues}
+              onChange={(event) => onIncludeIssuesChange(event.target.checked)}
+            />
+            Issues
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includePullRequests}
+              onChange={(event) => onIncludePullRequestsChange(event.target.checked)}
+            />
+            Pull requests
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeComments}
+              onChange={(event) => onIncludeCommentsChange(event.target.checked)}
+            />
+            Comments
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeClosed}
+              onChange={(event) => onIncludeClosedChange(event.target.checked)}
+            />
+            Closed items
+          </label>
+        </div>
+        <div className="form-grid">
+          <label className="field-label">
+            Updated after
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(event) => onDateFromChange(event.target.value)}
+            />
+          </label>
+          <label className="field-label">
+            Updated before
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(event) => onDateToChange(event.target.value)}
+            />
+          </label>
+          <label className="field-label">
+            Max items
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={maxItems}
+              onChange={(event) => onMaxItemsChange(Number(event.target.value))}
+            />
+          </label>
+        </div>
+        <p className="muted">
+          Use a fine-grained token with repository metadata, Issues, and Pull Requests read access.
+          SignalNerve does not write to GitHub in this flow.
+        </p>
+      </details>
       <div className="action-bar">
         <button className="primary-button" onClick={onConnect} disabled={disabled}>
-          Connect GitHub
+          Test and connect
         </button>
         <button className="secondary-button" onClick={onSync} disabled={disabled}>
           Sync repo
         </button>
         <button className="secondary-button" onClick={onDisconnect} disabled={disabled}>
-          Disconnect and delete imported data
+          Disconnect
         </button>
       </div>
     </article>

@@ -1,34 +1,29 @@
 import type { Metadata } from "next";
 import type { Route } from "next";
-import Link from "next/link";
-import { getStorageRuntime } from "@/server/runtime/storage-mode";
+import { AppShell, SidebarNav, TopBar } from "@/components/premium-ui";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "SignalNerve",
-  description: "AI operating system foundation for AI-native companies.",
+  description: "Operating intelligence for AI-native teams.",
 };
 
-const navigation = [
-  { href: "/", label: "Dashboard" },
-  { href: "/demo", label: "Demo" },
-  { href: "/proof", label: "Proof" },
-  { href: "/qa", label: "QA" },
-  { href: "/trust", label: "Trust" },
-  { href: "/pitch", label: "Pitch" },
-  { href: "/login", label: "Login" },
-  { href: "/workflows", label: "Workflows" },
-  { href: "/agent", label: "Agent" },
-  { href: "/memory", label: "Memory" },
+const primaryNavigation = [
+  { href: "/command-center", label: "Command Center" },
   { href: "/ask", label: "Ask" },
   { href: "/sources", label: "Sources" },
-  { href: "/reports", label: "Reports" },
-  { href: "/alerts", label: "Alerts" },
+  { href: "/intelligence", label: "Intelligence" },
   { href: "/actions", label: "Actions" },
-  { href: "/activity", label: "Activity" },
-  { href: "/settings", label: "Settings" },
+  { href: "/workflows", label: "Workflows" },
+] satisfies Array<{ href: Route; label: string }>;
+
+const secondaryNavigation = [
+  { href: "/memory", label: "Memory" },
   { href: "/graph", label: "Graph" },
-  { href: "/agents", label: "Agents" },
+  { href: "/activity", label: "Activity" },
+  { href: "/trust", label: "Trust" },
+  { href: "/settings", label: "Settings" },
 ] satisfies Array<{ href: Route; label: string }>;
 
 export default function RootLayout({
@@ -36,33 +31,38 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const storage = getStorageRuntime();
+  const flags = getFeatureFlags();
+  const developerNavigation = [
+    ...(flags.demoMode
+      ? [
+          { href: "/demo" as Route, label: "Demo" },
+          { href: "/proof" as Route, label: "Proof" },
+          { href: "/qa" as Route, label: "QA" },
+        ]
+      : []),
+    ...(flags.developerStatus
+      ? [
+          { href: "/pitch" as Route, label: "Pitch" },
+          { href: "/login" as Route, label: "Login" },
+          { href: "/api/health" as Route, label: "Health" },
+        ]
+      : [{ href: "/login" as Route, label: "Login" }]),
+  ];
 
   return (
     <html lang="en">
       <body>
-        <div className="app-shell">
-          <aside className="sidebar">
-            <div className="brand">
-              <strong>SignalNerve</strong>
-              <span>AI-native operating memory</span>
-            </div>
-            <nav className="nav" aria-label="Primary navigation">
-              {navigation.map((item) => (
-                <Link key={item.href} href={item.href}>
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          </aside>
+        <AppShell>
+          <SidebarNav
+            primary={primaryNavigation}
+            secondary={secondaryNavigation}
+            developer={developerNavigation}
+          />
           <main className="main">
-            <div className="topbar">
-              <span className="eyebrow">Phase 8A trust and first real workspace proof</span>
-              <span className="status-pill">{storage.label}</span>
-            </div>
+            <TopBar />
             {children}
           </main>
-        </div>
+        </AppShell>
       </body>
     </html>
   );
