@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { getCommandCenterSummary } from "@/server/operating/service";
 
 export async function GET(request: Request) {
-  return NextResponse.json({
-    commandCenter: await getCommandCenterSummary(getRequestSession(request)),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      ok: true,
+      commandCenter: await getCommandCenterSummary(user),
+    }),
+  );
 }

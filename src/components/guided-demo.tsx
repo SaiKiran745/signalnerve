@@ -19,6 +19,7 @@ export function GuidedDemo() {
   const [summary, setSummary] = useState<CommandCenterSummary | null>(null);
   const [activeStep, setActiveStep] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
 
   async function runDemo() {
     setIsRunning(true);
@@ -30,8 +31,19 @@ export function GuidedDemo() {
     }
 
     const response = await fetch("/api/demo/run", { method: "POST" });
-    const data = (await response.json()) as { commandCenter: CommandCenterSummary };
-    setSummary(data.commandCenter);
+    const data = (await response.json()) as {
+      ok?: boolean;
+      error?: string;
+      commandCenter?: CommandCenterSummary;
+    };
+    if (response.status === 401) {
+      setAuthMessage("Please log in to run the demo.");
+    } else if (!response.ok || !data.commandCenter) {
+      setAuthMessage(data.error ?? "Unable to run the demo.");
+    } else {
+      setAuthMessage("");
+      setSummary(data.commandCenter);
+    }
     setActiveStep(demoSteps.length - 1);
     setIsRunning(false);
   }
@@ -47,6 +59,14 @@ export function GuidedDemo() {
         </Link>
         <span className="status-pill">Demo data only</span>
       </div>
+      {authMessage ? (
+        <article className="panel warning-panel">
+          <h2>{authMessage}</h2>
+          <Link className="secondary-button" href="/login">
+            Log in
+          </Link>
+        </article>
+      ) : null}
 
       <div className="detail-grid">
         <article className="panel">

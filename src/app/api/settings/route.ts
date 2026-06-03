@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { getSettingsSummary } from "@/server/operating/service";
 
 export async function GET(request: Request) {
-  return NextResponse.json({
-    settings: getSettingsSummary(getRequestSession(request)),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      ok: true,
+      settings: getSettingsSummary(user),
+    }),
+  );
 }

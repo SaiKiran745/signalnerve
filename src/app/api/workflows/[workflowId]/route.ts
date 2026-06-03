@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { getWorkflow } from "@/server/operating/service";
 
 type Params = {
@@ -8,11 +8,13 @@ type Params = {
 
 export async function GET(request: Request, { params }: Params) {
   const { workflowId } = await params;
-  const workflow = await getWorkflow(getRequestSession(request), workflowId);
+  return withApiSession(request, async (user) => {
+    const workflow = await getWorkflow(user, workflowId);
 
-  if (!workflow) {
-    return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
-  }
+    if (!workflow) {
+      return NextResponse.json({ ok: false, error: "Workflow not found" }, { status: 404 });
+    }
 
-  return NextResponse.json({ workflow });
+    return NextResponse.json({ ok: true, workflow });
+  });
 }

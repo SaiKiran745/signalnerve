@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { syncAllSources, syncSource } from "@/server/memory/ingestion-service";
 
 const syncRequestSchema = z.object({
@@ -11,12 +11,14 @@ const syncRequestSchema = z.object({
 
 export async function POST(request: Request) {
   const body = syncRequestSchema.parse(await request.json().catch(() => ({})));
-  const user = getRequestSession(request);
-  const summaries = body.sourceType
-    ? [await syncSource({ user, sourceType: body.sourceType })]
-    : await syncAllSources(user);
+  return withApiSession(request, async (user) => {
+    const summaries = body.sourceType
+      ? [await syncSource({ user, sourceType: body.sourceType })]
+      : await syncAllSources(user);
 
-  return NextResponse.json({
-    summaries,
+    return NextResponse.json({
+      ok: true,
+      summaries,
+    });
   });
 }

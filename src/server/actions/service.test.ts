@@ -82,7 +82,7 @@ describe("permissioned action execution", () => {
     };
 
     await expect(approveAction({ user: viewer, actionId: action?.id ?? "" })).rejects.toThrow(
-      "Missing permission scope",
+      "Forbidden",
     );
   });
 

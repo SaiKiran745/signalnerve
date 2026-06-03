@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { listWorkflowRuns, listWorkflows, runWorkflow } from "@/server/operating/service";
 import { z } from "zod";
 
@@ -17,17 +17,21 @@ const runSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const user = getRequestSession(request);
-  return NextResponse.json({
-    workflows: await listWorkflows(user),
-    runs: await listWorkflowRuns(user),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      ok: true,
+      workflows: await listWorkflows(user),
+      runs: await listWorkflowRuns(user),
+    }),
+  );
 }
 
 export async function POST(request: Request) {
   const body = runSchema.parse(await request.json());
-  const user = getRequestSession(request);
-  return NextResponse.json({
-    run: await runWorkflow(user, body.workflowType),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      ok: true,
+      run: await runWorkflow(user, body.workflowType),
+    }),
+  );
 }

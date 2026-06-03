@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { disconnectGitHubSource, setupGitHubSource } from "@/server/sources/github-setup";
 
 const setupSchema = z.object({
@@ -18,10 +18,14 @@ const setupSchema = z.object({
 
 export async function POST(request: Request) {
   const body = setupSchema.parse(await request.json());
-  const result = await setupGitHubSource(getRequestSession(request), body);
-  return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+  return withApiSession(request, async (user) => {
+    const result = await setupGitHubSource(user, body);
+    return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+  });
 }
 
 export async function DELETE(request: Request) {
-  return NextResponse.json(await disconnectGitHubSource(getRequestSession(request)));
+  return withApiSession(request, async (user) =>
+    NextResponse.json(await disconnectGitHubSource(user)),
+  );
 }

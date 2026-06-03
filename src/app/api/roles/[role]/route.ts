@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { getRoleOperatingView } from "@/server/operating/service";
 import type { RoleView } from "@/types/company-brain";
 
@@ -20,10 +20,13 @@ export async function GET(request: Request, { params }: Params) {
   const { role } = await params;
 
   if (!roles.has(role)) {
-    return NextResponse.json({ error: "Role view not found" }, { status: 404 });
+    return NextResponse.json({ ok: false, error: "Role view not found" }, { status: 404 });
   }
 
-  return NextResponse.json({
-    view: await getRoleOperatingView(getRequestSession(request), role as RoleView),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      ok: true,
+      view: await getRoleOperatingView(user, role as RoleView),
+    }),
+  );
 }

@@ -1,22 +1,32 @@
 import { NextResponse } from "next/server";
-import { AuthenticationRequiredError, getRequestSession } from "./session";
+import type { AuthenticatedUser } from "@/types/company-brain";
+import { AuthenticationRequiredError, AuthorizationError, getRequestSession } from "./session";
 
-export function withRouteSession<T>(
+export function authErrorResponse(error: unknown): NextResponse | undefined {
+  if (error instanceof AuthenticationRequiredError) {
+    return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
+  }
+
+  if (error instanceof AuthorizationError) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
+
+  return undefined;
+}
+
+export async function withApiSession(
   request: Request,
-  handler: (user: ReturnType<typeof getRequestSession>) => Promise<T>,
-): Promise<T | NextResponse> {
+  handler: (user: AuthenticatedUser) => Promise<NextResponse> | NextResponse,
+): Promise<NextResponse> {
   try {
-    return handler(getRequestSession(request));
+    const user = getRequestSession(request);
+    return await handler(user);
   } catch (error) {
-    if (error instanceof AuthenticationRequiredError) {
-      return Promise.resolve(
-        NextResponse.json(
-          { error: "Authentication required", authMode: process.env.AUTH_MODE ?? "demo" },
-          { status: 401 },
-        ),
-      );
-    }
+    const response = authErrorResponse(error);
+    if (response) return response;
 
     throw error;
   }
 }
+
+export const withRouteSession = withApiSession;

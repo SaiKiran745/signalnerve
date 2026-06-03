@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { runCompanyBrainDemo } from "@/server/operating/service";
 
 export async function POST(request: Request) {
-  return NextResponse.json({
-    commandCenter: await runCompanyBrainDemo(getRequestSession(request)),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      ok: true,
+      commandCenter: await runCompanyBrainDemo(user),
+    }),
+  );
 }

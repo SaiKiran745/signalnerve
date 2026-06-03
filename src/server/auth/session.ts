@@ -8,6 +8,13 @@ export class AuthenticationRequiredError extends Error {
   }
 }
 
+export class AuthorizationError extends Error {
+  constructor() {
+    super("Forbidden");
+    this.name = "AuthorizationError";
+  }
+}
+
 const roleScopes: Record<AuthenticatedUser["role"], PermissionScope[]> = {
   OWNER: [
     "memory:read",
@@ -39,10 +46,13 @@ const roleScopes: Record<AuthenticatedUser["role"], PermissionScope[]> = {
   MEMBER: [
     "memory:read",
     "sources:read",
+    "sources:write",
     "reports:read",
     "graph:read",
     "actions:propose",
     "actions:edit",
+    "actions:approve",
+    "actions:execute",
     "actions:read",
     "agents:read",
   ],
@@ -158,7 +168,7 @@ export function can(user: AuthenticatedUser, scope: PermissionScope): boolean {
 
 export function requireScope(user: AuthenticatedUser, scope: PermissionScope): void {
   if (!can(user, scope)) {
-    throw new Error(`Missing permission scope: ${scope}`);
+    throw new AuthorizationError();
   }
 }
 

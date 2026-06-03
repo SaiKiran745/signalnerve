@@ -534,8 +534,8 @@ export function getSettingsSummary(user: AuthenticatedUser) {
     },
     retrieval: describeRetrievalRuntime(),
     permissionPolicy: {
-      proposing: "OWNER, ADMIN, and MEMBER can propose/edit actions in placeholder auth.",
-      approval: "OWNER and ADMIN can approve, reject, and execute actions.",
+      proposing: "OWNER, ADMIN, and operator/MEMBER can propose/edit actions in placeholder auth.",
+      approval: "OWNER, ADMIN, and operator/MEMBER can approve, reject, and execute actions.",
       execution: "No action executes without explicit human approval.",
     },
     dataRetention:

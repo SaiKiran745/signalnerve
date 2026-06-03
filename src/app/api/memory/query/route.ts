@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { answerCompanyMemoryQuestion } from "@/server/memory/query-service";
 
 const querySchema = z.object({
@@ -9,10 +9,12 @@ const querySchema = z.object({
 
 export async function POST(request: Request) {
   const body = querySchema.parse(await request.json());
-  const result = await answerCompanyMemoryQuestion({
-    user: getRequestSession(request),
-    question: body.question,
-  });
+  return withApiSession(request, async (user) => {
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: body.question,
+    });
 
-  return NextResponse.json(result);
+    return NextResponse.json(result);
+  });
 }

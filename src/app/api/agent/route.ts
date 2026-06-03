@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getRequestSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { runAgentTask } from "@/server/operating/service";
 
 const taskSchema = z.object({
@@ -18,5 +18,7 @@ const taskSchema = z.object({
 
 export async function POST(request: Request) {
   const body = taskSchema.parse(await request.json());
-  return NextResponse.json(await runAgentTask(getRequestSession(request), body.task));
+  return withApiSession(request, async (user) =>
+    NextResponse.json(await runAgentTask(user, body.task)),
+  );
 }
