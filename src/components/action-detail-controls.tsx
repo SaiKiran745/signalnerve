@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FeedbackBanner } from "@/components/premium-ui";
 import type { ProposedAction } from "@/types/company-brain";
 
 type Props = {
@@ -14,27 +15,46 @@ export function ActionDetailControls({ action }: Props) {
   const [reason, setReason] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  async function patch(body: unknown) {
+  async function patch(body: unknown, successMessage: string) {
     setIsSaving(true);
     setError("");
-    const response = await fetch(`/api/actions/${action.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    setSuccess("");
+    try {
+      const response = await fetch(`/api/actions/${action.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
 
-    if (!response.ok) {
-      setError(await response.text());
+      if (response.status === 401) {
+        setError("Please log in to update this action.");
+        return;
+      }
+      if (response.status === 403) {
+        setError("You do not have permission to update this action.");
+        return;
+      }
+      if (!response.ok) {
+        setError(await response.text());
+        return;
+      }
+      setSuccess(successMessage);
+      router.refresh();
+    } catch {
+      setError("Unable to update this action right now.");
+    } finally {
+      setIsSaving(false);
     }
-
-    setIsSaving(false);
-    router.refresh();
   }
 
   async function savePayload() {
     try {
-      await patch({ inputPayload: JSON.parse(payloadText) as Record<string, unknown> });
+      await patch(
+        { inputPayload: JSON.parse(payloadText) as Record<string, unknown> },
+        "Preview saved.",
+      );
     } catch {
       setError("Payload must be valid JSON.");
     }
@@ -67,26 +87,27 @@ export function ActionDetailControls({ action }: Props) {
         <button
           className="primary-button"
           disabled={isSaving || !["proposed", "pending_approval"].includes(action.status)}
-          onClick={() => void patch({ transition: "approve", reason })}
+          onClick={() => void patch({ transition: "approve", reason }, "Action approved.")}
         >
           Approve action
         </button>
         <button
           className="secondary-button"
           disabled={isSaving || !["proposed", "pending_approval"].includes(action.status)}
-          onClick={() => void patch({ transition: "reject", reason })}
+          onClick={() => void patch({ transition: "reject", reason }, "Action rejected.")}
         >
           Reject action
         </button>
         <button
           className="primary-button"
           disabled={isSaving || action.status !== "approved"}
-          onClick={() => void patch({ transition: "execute" })}
+          onClick={() => void patch({ transition: "execute" }, "Simulation executed.")}
         >
-          Execute mock action
+          Execute simulation
         </button>
       </div>
-      {error ? <p className="muted">{error}</p> : null}
+      {success ? <FeedbackBanner tone="success" title={success} /> : null}
+      {error ? <FeedbackBanner tone="error" title={error} /> : null}
     </div>
   );
 }

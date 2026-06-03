@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { getIntelligenceDashboard } from "@/server/intelligence/service";
 
-export async function GET() {
-  return NextResponse.json({
-    dashboard: await getIntelligenceDashboard(getPlaceholderSession()),
-  });
+export async function GET(request: Request) {
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      dashboard: await getIntelligenceDashboard(user),
+    }),
+  );
 }

@@ -5,7 +5,9 @@ import type { Route } from "next";
 import { useEffect, useState } from "react";
 import {
   EmptyState,
+  FeedbackBanner,
   InsightCard,
+  LoadingState,
   MetricCard,
   RiskBadge,
   TimelineItem,
@@ -14,45 +16,83 @@ import type { CommandCenterSummary } from "@/types/company-brain";
 
 export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean }) {
   const [summary, setSummary] = useState<CommandCenterSummary | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
+  const [banner, setBanner] = useState<{
+    title: string;
+    body?: string;
+    tone?: "success" | "error" | "info";
+  } | null>(null);
 
   async function load() {
-    const response = await fetch("/api/command-center", { cache: "no-store" });
-    const data = (await response.json()) as {
-      ok?: boolean;
-      error?: string;
-      commandCenter?: CommandCenterSummary;
-    };
-    if (response.status === 401) {
-      setAuthMessage("Please log in to view the command center.");
-      return;
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/command-center", { cache: "no-store" });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        commandCenter?: CommandCenterSummary;
+      };
+      if (response.status === 401) {
+        setAuthMessage("Please log in to view the command center.");
+        return;
+      }
+      if (!response.ok || !data.commandCenter) {
+        setAuthMessage(data.error ?? "Unable to load the command center.");
+        return;
+      }
+      setAuthMessage("");
+      setSummary(data.commandCenter);
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "Command Center unavailable",
+        body: "Refresh or try again in a moment.",
+      });
+    } finally {
+      setIsLoading(false);
     }
-    if (!response.ok || !data.commandCenter) {
-      setAuthMessage(data.error ?? "Unable to load the command center.");
-      return;
-    }
-    setAuthMessage("");
-    setSummary(data.commandCenter);
   }
 
   async function runDemo() {
     setIsRunning(true);
-    const response = await fetch("/api/demo/run", { method: "POST" });
-    const data = (await response.json()) as {
-      ok?: boolean;
-      error?: string;
-      commandCenter?: CommandCenterSummary;
-    };
-    if (response.status === 401) {
-      setAuthMessage("Please log in to run the demo.");
-    } else if (!response.ok || !data.commandCenter) {
-      setAuthMessage(data.error ?? "Unable to run the demo.");
-    } else {
-      setAuthMessage("");
-      setSummary(data.commandCenter);
+    setBanner({
+      tone: "info",
+      title: "Building sample workspace",
+      body: "Creating memory, graph, risks, actions, and audit trail.",
+    });
+    try {
+      const response = await fetch("/api/demo/run", { method: "POST" });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        commandCenter?: CommandCenterSummary;
+      };
+      if (response.status === 401) {
+        setAuthMessage("Please log in to run the demo.");
+        setBanner(null);
+      } else if (!response.ok || !data.commandCenter) {
+        setAuthMessage(data.error ?? "Unable to run the demo.");
+        setBanner({ tone: "error", title: "Demo could not run", body: data.error });
+      } else {
+        setAuthMessage("");
+        setSummary(data.commandCenter);
+        setBanner({
+          tone: "success",
+          title: "Demo workspace ready",
+          body: "Review risks, approvals, and the audit trail.",
+        });
+      }
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "Demo could not run",
+        body: "Check your connection and try again.",
+      });
+    } finally {
+      setIsRunning(false);
     }
-    setIsRunning(false);
   }
 
   useEffect(() => {
@@ -71,6 +111,9 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
           </span>
         </div>
       ) : null}
+      {banner ? (
+        <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
+      ) : null}
       {authMessage ? (
         <article className="panel warning-panel">
           <h2>{authMessage}</h2>
@@ -79,6 +122,7 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
           </Link>
         </article>
       ) : null}
+      {isLoading ? <LoadingState label="Loading command center" /> : null}
 
       <div className="dashboard-grid">
         <MetricCard

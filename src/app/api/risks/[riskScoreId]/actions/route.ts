@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { proposeActionsForRisk } from "@/server/actions/service";
 
 type Params = {
@@ -8,10 +8,12 @@ type Params = {
   }>;
 };
 
-export async function POST(_request: Request, { params }: Params) {
+export async function POST(request: Request, { params }: Params) {
   const { riskScoreId } = await params;
 
-  return NextResponse.json({
-    actions: await proposeActionsForRisk(getPlaceholderSession(), riskScoreId),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      actions: await proposeActionsForRisk(user, riskScoreId),
+    }),
+  );
 }

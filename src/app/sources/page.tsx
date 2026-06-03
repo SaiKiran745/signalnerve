@@ -1,4 +1,5 @@
 import { SourcesControlPanel } from "@/components/sources-control-panel";
+import { PageHeader } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 export default function SourcesPage() {
@@ -6,11 +7,11 @@ export default function SourcesPage() {
 
   return (
     <>
-      <section className="page-header">
-        <span className="eyebrow">Sources</span>
-        <h1>Connect the work SignalNerve should understand</h1>
-        <p>Start with GitHub, then ask questions over cited company memory.</p>
-      </section>
+      <PageHeader
+        eyebrow="Sources"
+        title="Connect your first source."
+        description="Start with GitHub, sync one repo, and ask your first cited question."
+      />
       <SourcesControlPanel demoEnabled={flags.demoMode} />
     </>
   );

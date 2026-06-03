@@ -1,4 +1,5 @@
 import { AskCompanyMemory } from "@/components/ask-company-memory";
+import { PageHeader } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 export default function AskPage() {
@@ -6,11 +7,11 @@ export default function AskPage() {
 
   return (
     <>
-      <section className="page-header">
-        <span className="eyebrow">Ask</span>
-        <h1>Ask SignalNerve what changed, what is blocked, and what needs attention</h1>
-        <p>Answers stay grounded in citations, graph evidence, and approval-ready next steps.</p>
-      </section>
+      <PageHeader
+        eyebrow="Ask"
+        title="Ask SignalNerve anything about your company."
+        description="Get cited answers, related risks, graph context, and recommended next steps."
+      />
       <AskCompanyMemory demoEnabled={flags.demoMode} />
     </>
   );

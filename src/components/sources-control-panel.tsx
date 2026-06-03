@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SourceStatusCard } from "@/components/premium-ui";
+import { FeedbackBanner, LoadingState, SourceStatusCard } from "@/components/premium-ui";
 import type { SourceConnectionView, SourceType } from "@/types/company-brain";
 
 type SourcesResponse = {
@@ -11,8 +11,14 @@ type SourcesResponse = {
 
 export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: boolean }) {
   const [connections, setConnections] = useState<SourceConnectionView[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState<string | null>(null);
   const [message, setMessage] = useState("No sources synced yet.");
+  const [banner, setBanner] = useState<{
+    title: string;
+    body?: string;
+    tone?: "info" | "success" | "warning" | "error";
+  } | null>(null);
   const [githubRepository, setGithubRepository] = useState("owner/repo");
   const [githubToken, setGithubToken] = useState("");
   const [includeIssues, setIncludeIssues] = useState(true);
@@ -24,54 +30,150 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   const [githubMaxItems, setGithubMaxItems] = useState(50);
 
   async function loadSources() {
-    const response = await fetch("/api/sources", { cache: "no-store" });
-    const data = (await response.json()) as SourcesResponse;
-    setConnections(data.connections);
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/sources", { cache: "no-store" });
+      const data = (await response.json()) as SourcesResponse & { error?: string };
+      if (response.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to connect or sync sources.",
+        });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({ tone: "error", title: "Sources unavailable", body: data.error });
+        return;
+      }
+      setConnections(data.connections);
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "Sources unavailable",
+        body: "Refresh or try again in a moment.",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function syncSource(sourceType?: SourceType) {
     setIsSyncing(sourceType ?? "ALL");
-    const response = await fetch("/api/sources/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(sourceType ? { sourceType } : {}),
-    });
-    const data = (await response.json()) as { summaries: Array<{ artifactCount: number }> };
-    const artifactCount = data.summaries.reduce((sum, summary) => sum + summary.artifactCount, 0);
-    setMessage(`Synced ${artifactCount} artifacts.`);
-    await loadSources();
-    setIsSyncing(null);
+    setBanner({ tone: "info", title: "Sync started", body: "Creating cited company memory." });
+    try {
+      const response = await fetch("/api/sources/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sourceType ? { sourceType } : {}),
+      });
+      const data = (await response.json()) as {
+        summaries?: Array<{ artifactCount: number }>;
+        error?: string;
+      };
+      if (response.status === 401) {
+        setBanner({ tone: "warning", title: "Please log in", body: "Sign in to sync sources." });
+        return;
+      }
+      if (!response.ok || !data.summaries) {
+        setBanner({ tone: "error", title: "Sync failed", body: data.error });
+        return;
+      }
+      const artifactCount = data.summaries.reduce((sum, summary) => sum + summary.artifactCount, 0);
+      setMessage(`Synced ${artifactCount} artifacts.`);
+      setBanner({
+        tone: "success",
+        title: "Source synced",
+        body: `${artifactCount} artifacts are ready for questions.`,
+      });
+      await loadSources();
+    } catch {
+      setBanner({ tone: "error", title: "Sync failed", body: "Try again in a moment." });
+    } finally {
+      setIsSyncing(null);
+    }
   }
 
   async function connectGithub() {
     setIsSyncing("GITHUB_CONNECT");
-    const response = await fetch("/api/sources/github", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        repository: githubRepository,
-        token: githubToken,
-        includeIssues,
-        includePullRequests,
-        includeComments,
-        includeClosed,
-        dateFrom: githubDateFrom,
-        dateTo: githubDateTo,
-        maxItems: githubMaxItems,
-      }),
+    setBanner({
+      tone: "info",
+      title: "Testing GitHub access",
+      body: "Validating repository access.",
     });
-    const data = (await response.json()) as { message?: string };
-    setMessage(data.message ?? (response.ok ? "GitHub connected." : "GitHub connection failed."));
-    await loadSources();
-    setIsSyncing(null);
+    try {
+      const response = await fetch("/api/sources/github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repository: githubRepository,
+          token: githubToken,
+          includeIssues,
+          includePullRequests,
+          includeComments,
+          includeClosed,
+          dateFrom: githubDateFrom,
+          dateTo: githubDateTo,
+          maxItems: githubMaxItems,
+        }),
+      });
+      const data = (await response.json()) as { message?: string; error?: string };
+      if (response.status === 401) {
+        setBanner({ tone: "warning", title: "Please log in", body: "Sign in to connect GitHub." });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({
+          tone: "error",
+          title: "GitHub connection failed",
+          body: data.error ?? data.message,
+        });
+        return;
+      }
+      const nextMessage = data.message ?? "GitHub connected.";
+      setMessage(nextMessage);
+      setBanner({ tone: "success", title: "GitHub connected", body: nextMessage });
+      await loadSources();
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "GitHub connection failed",
+        body: "Try again in a moment.",
+      });
+    } finally {
+      setIsSyncing(null);
+    }
   }
 
   async function disconnectGithub() {
     setIsSyncing("GITHUB_DISCONNECT");
-    await fetch("/api/sources/github", { method: "DELETE" });
-    setMessage("GitHub disconnected and GitHub artifacts removed for this organization.");
-    await loadSources();
-    setIsSyncing(null);
+    try {
+      const response = await fetch("/api/sources/github", { method: "DELETE" });
+      const data = (await response.json()) as { error?: string };
+      if (response.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to disconnect GitHub.",
+        });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({ tone: "error", title: "Disconnect failed", body: data.error });
+        return;
+      }
+      setMessage("GitHub disconnected and imported GitHub data removed.");
+      setBanner({
+        tone: "success",
+        title: "GitHub disconnected",
+        body: "Imported GitHub data was removed for this workspace.",
+      });
+      await loadSources();
+    } catch {
+      setBanner({ tone: "error", title: "Disconnect failed", body: "Try again in a moment." });
+    } finally {
+      setIsSyncing(null);
+    }
   }
 
   useEffect(() => {
@@ -88,14 +190,17 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           comments.
         </p>
         <div className="onboarding-steps" aria-label="Source setup progress">
-          <span>1. Connect</span>
-          <span>2. Test</span>
-          <span>3. Choose scope</span>
-          <span>4. Sync</span>
-          <span>5. Ask</span>
+          <span>1. Connect GitHub</span>
+          <span>2. Sync repo</span>
+          <span>3. Ask first question</span>
+          <span>4. Review first insight</span>
         </div>
         <span className="muted">{isSyncing ? "Syncing..." : message}</span>
       </article>
+      {banner ? (
+        <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
+      ) : null}
+      {isLoading ? <LoadingState label="Loading sources" /> : null}
 
       <h2>Available now</h2>
       <div className="source-grid">

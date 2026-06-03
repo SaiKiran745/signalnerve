@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/premium-ui";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getSettingsSummary } from "@/server/operating/service";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
@@ -14,13 +15,11 @@ export default function SettingsPage() {
 
   return (
     <>
-      <section className="page-header">
-        <span className="eyebrow">Settings</span>
-        <h1>Workspace controls</h1>
-        <p>
-          Manage workspace identity, source posture, security policy, and developer diagnostics.
-        </p>
-      </section>
+      <PageHeader
+        eyebrow="Settings"
+        title="Manage workspace, sources, security, and developer settings."
+        description="Keep operating controls in one place."
+      />
 
       <section className="settings-tabs">
         <article className="panel">

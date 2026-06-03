@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { proposeActionsForAlert } from "@/server/actions/service";
 
 type Params = {
@@ -8,10 +8,12 @@ type Params = {
   }>;
 };
 
-export async function POST(_request: Request, { params }: Params) {
+export async function POST(request: Request, { params }: Params) {
   const { alertId } = await params;
 
-  return NextResponse.json({
-    actions: await proposeActionsForAlert(getPlaceholderSession(), alertId),
-  });
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      actions: await proposeActionsForAlert(user, alertId),
+    }),
+  );
 }

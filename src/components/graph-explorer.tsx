@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { EmptyState, FeedbackBanner, LoadingState } from "@/components/premium-ui";
 import type { GraphChainStep, GraphSnapshot, GraphStats } from "@/types/company-brain";
 
 type GraphResponse = {
@@ -13,19 +14,85 @@ type GraphResponse = {
 export function GraphExplorer() {
   const [data, setData] = useState<GraphResponse | null>(null);
   const [query, setQuery] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [banner, setBanner] = useState<{
+    title: string;
+    body?: string;
+    tone?: "info" | "success" | "warning" | "error";
+  } | null>(null);
 
   async function loadGraph() {
-    const response = await fetch("/api/graph", { cache: "no-store" });
-    setData((await response.json()) as GraphResponse);
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/graph", { cache: "no-store" });
+      const nextData = (await response.json()) as GraphResponse & { error?: string };
+      if (response.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to inspect the graph.",
+        });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({ tone: "error", title: "Graph unavailable", body: nextData.error });
+        return;
+      }
+      setData(nextData);
+    } catch {
+      setBanner({ tone: "error", title: "Graph unavailable", body: "Try again in a moment." });
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function extractGraph() {
     setIsExtracting(true);
-    await fetch("/api/demo/seed", { method: "POST" });
-    const response = await fetch("/api/graph", { method: "POST" });
-    setData((await response.json()) as GraphResponse);
-    setIsExtracting(false);
+    setBanner({
+      tone: "info",
+      title: "Extracting graph",
+      body: "Finding relationships with source evidence.",
+    });
+    try {
+      const seedResponse = await fetch("/api/demo/seed", { method: "POST" });
+      if (seedResponse.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to extract the graph.",
+        });
+        return;
+      }
+      const response = await fetch("/api/graph", { method: "POST" });
+      const nextData = (await response.json()) as GraphResponse & { error?: string };
+      if (response.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to extract the graph.",
+        });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({ tone: "error", title: "Graph extraction failed", body: nextData.error });
+        return;
+      }
+      setData(nextData);
+      setBanner({
+        tone: "success",
+        title: "Graph extracted",
+        body: "Relationships are ready to inspect.",
+      });
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "Graph extraction failed",
+        body: "Try again in a moment.",
+      });
+    } finally {
+      setIsExtracting(false);
+    }
   }
 
   useEffect(() => {
@@ -53,14 +120,16 @@ export function GraphExplorer() {
           onClick={() => void extractGraph()}
           disabled={isExtracting}
         >
-          Extract demo graph
+          Extract graph
         </button>
         <span className="muted">
-          {isExtracting
-            ? "Extracting..."
-            : "Graph extraction is deterministic and evidence-backed."}
+          {isExtracting ? "Extracting..." : "Relationships are shown only with source evidence."}
         </span>
       </div>
+      {banner ? (
+        <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
+      ) : null}
+      {isLoading ? <LoadingState label="Loading graph" /> : null}
 
       <div className="dashboard-grid">
         <article className="panel">
@@ -81,7 +150,7 @@ export function GraphExplorer() {
       </div>
 
       <article className="panel">
-        <h2>Required demo chain</h2>
+        <h2>Evidence chain</h2>
         <div className="chain-row">
           {(data?.chain ?? []).map((step, index) => (
             <div className="chain-step" key={step.node.id}>
@@ -93,6 +162,12 @@ export function GraphExplorer() {
             </div>
           ))}
         </div>
+        {data && data.chain.length === 0 ? (
+          <EmptyState
+            title="No chain yet"
+            body="Sync a source and extract the graph to see relationships."
+          />
+        ) : null}
       </article>
 
       <article className="panel">

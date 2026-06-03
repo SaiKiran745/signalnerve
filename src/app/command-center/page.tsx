@@ -1,4 +1,5 @@
 import { CommandCenter } from "@/components/command-center";
+import { PageHeader } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 export default function CommandCenterPage() {
@@ -6,11 +7,11 @@ export default function CommandCenterPage() {
 
   return (
     <>
-      <section className="page-header">
-        <span className="eyebrow">Command Center</span>
-        <h1>What needs attention right now?</h1>
-        <p>Risks, approvals, sources, and operating signals in one focused view.</p>
-      </section>
+      <PageHeader
+        eyebrow="Command Center"
+        title="What needs attention right now?"
+        description="Risks, approvals, source status, and recent activity in one operating view."
+      />
       <CommandCenter demoEnabled={flags.demoMode} />
     </>
   );

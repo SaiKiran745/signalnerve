@@ -1,4 +1,5 @@
 import { ActionsControlPanel } from "@/components/actions-control-panel";
+import { PageHeader } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 export default function ActionsPage() {
@@ -6,11 +7,11 @@ export default function ActionsPage() {
 
   return (
     <>
-      <section className="page-header">
-        <span className="eyebrow">Actions</span>
-        <h1>Review what SignalNerve recommends next</h1>
-        <p>Preview, edit, approve, reject, and execute only after human review.</p>
-      </section>
+      <PageHeader
+        eyebrow="Actions"
+        title="Approve or reject recommended actions."
+        description="Review evidence, edit previews, and execute only after human approval."
+      />
       <ActionsControlPanel mockActionsEnabled={flags.mockActions} />
     </>
   );

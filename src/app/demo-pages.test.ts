@@ -17,7 +17,7 @@ describe("YC demo and pitch surfaces", () => {
       "GitHub ingestion quality",
     );
     expect(fs.readFileSync(path.join(root, "src/app/trust/page.tsx"), "utf8")).toContain(
-      "Evidence, approval, and traceability",
+      "Understand how SignalNerve protects data",
     );
     expect(fs.readFileSync(path.join(root, "docs/DEMO_SCRIPT.md"), "utf8")).toContain(
       "2-minute demo",

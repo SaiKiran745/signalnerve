@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { getArtifactForUser, listChunksForArtifact } from "@/server/memory/store";
 
 type Params = {
@@ -9,16 +9,17 @@ type Params = {
 };
 
 export async function GET(_request: Request, { params }: Params) {
-  const user = getPlaceholderSession();
   const { artifactId } = await params;
-  const artifact = await getArtifactForUser(user, artifactId);
+  return withApiSession(_request, async (user) => {
+    const artifact = await getArtifactForUser(user, artifactId);
 
-  if (!artifact) {
-    return NextResponse.json({ error: "Artifact not found" }, { status: 404 });
-  }
+    if (!artifact) {
+      return NextResponse.json({ error: "Artifact not found" }, { status: 404 });
+    }
 
-  return NextResponse.json({
-    artifact,
-    chunks: await listChunksForArtifact(artifact.id),
+    return NextResponse.json({
+      artifact,
+      chunks: await listChunksForArtifact(artifact.id),
+    });
   });
 }

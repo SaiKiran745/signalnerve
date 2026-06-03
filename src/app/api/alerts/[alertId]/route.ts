@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import {
   getIntelligenceAlert,
   recordAlertFeedback,
@@ -28,29 +28,32 @@ type Params = {
 
 export async function GET(_request: Request, { params }: Params) {
   const { alertId } = await params;
-  const alert = await getIntelligenceAlert(getPlaceholderSession(), alertId);
+  return withApiSession(_request, async (user) => {
+    const alert = await getIntelligenceAlert(user, alertId);
 
-  if (!alert) {
-    return NextResponse.json({ error: "Alert not found" }, { status: 404 });
-  }
+    if (!alert) {
+      return NextResponse.json({ error: "Alert not found" }, { status: 404 });
+    }
 
-  return NextResponse.json({ alert });
+    return NextResponse.json({ alert });
+  });
 }
 
 export async function PATCH(request: Request, { params }: Params) {
   const { alertId } = await params;
-  const body = patchSchema.parse(await request.json());
-  const user = getPlaceholderSession();
+  return withApiSession(request, async (user) => {
+    const body = patchSchema.parse(await request.json());
 
-  if (body.status) {
-    await updateAlertStatus({ user, alertId, status: body.status });
-  }
+    if (body.status) {
+      await updateAlertStatus({ user, alertId, status: body.status });
+    }
 
-  if (body.feedback) {
-    await recordAlertFeedback({ user, alertId, feedback: body.feedback });
-  }
+    if (body.feedback) {
+      await recordAlertFeedback({ user, alertId, feedback: body.feedback });
+    }
 
-  return NextResponse.json({
-    alert: await getIntelligenceAlert(user, alertId),
+    return NextResponse.json({
+      alert: await getIntelligenceAlert(user, alertId),
+    });
   });
 }

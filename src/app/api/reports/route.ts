@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { withApiSession } from "@/server/auth/route-guard";
 import { generateWeeklyOperatingReport, listOperatingReports } from "@/server/intelligence/service";
 
-export async function GET() {
-  return NextResponse.json({
-    reports: await listOperatingReports(getPlaceholderSession()),
-  });
+export async function GET(request: Request) {
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      reports: await listOperatingReports(user),
+    }),
+  );
 }
 
-export async function POST() {
-  return NextResponse.json({
-    report: await generateWeeklyOperatingReport(getPlaceholderSession()),
-  });
+export async function POST(request: Request) {
+  return withApiSession(request, async (user) =>
+    NextResponse.json({
+      report: await generateWeeklyOperatingReport(user),
+    }),
+  );
 }

@@ -6,13 +6,59 @@ function read(relativePath: string) {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
 }
 
+const forbiddenRuntimeTerms = [
+  "Phase 8A",
+  "Postgres persistence active",
+  "Prisma",
+  "DATABASE_URL",
+  "storage mode",
+  "pgvector",
+  "demo/dev auth",
+  "migration",
+  "deterministic rules",
+];
+
+const normalPageFiles = [
+  "src/app/page.tsx",
+  "src/app/login/page.tsx",
+  "src/app/command-center/page.tsx",
+  "src/app/ask/page.tsx",
+  "src/app/sources/page.tsx",
+  "src/app/intelligence/page.tsx",
+  "src/app/actions/page.tsx",
+  "src/app/workflows/page.tsx",
+  "src/app/trust/page.tsx",
+  "src/app/settings/page.tsx",
+  "src/app/proof/page.tsx",
+  "src/components/command-center.tsx",
+  "src/components/ask-company-memory.tsx",
+  "src/components/sources-control-panel.tsx",
+  "src/components/actions-control-panel.tsx",
+  "src/components/graph-explorer.tsx",
+];
+
 describe("premium production UX", () => {
   it("renders a clean public landing page without internal status labels", () => {
     const page = read("src/app/page.tsx");
 
     expect(page).toContain("SignalNerve is the operating intelligence layer for AI-native teams.");
+    expect(page).toContain("Log in");
+    expect(page).toContain("Request access");
+    expect(page).toContain("Capture activity");
+    expect(page).toContain("What it can do");
     expect(page).not.toContain("Phase 8A");
     expect(page).not.toContain("Postgres persistence active");
+  });
+
+  it("renders the login page as a premium product surface", () => {
+    const loginPage = read("src/app/login/page.tsx");
+    const loginForm = read("src/components/login-form.tsx");
+
+    expect(loginPage).toContain("Read-only first. Evidence-backed. Human-approved actions.");
+    expect(loginPage).toContain("Back to overview");
+    expect(loginForm).toContain("Sign in to SignalNerve");
+    expect(loginForm).toContain("Access sources, intelligence, approvals, and audit history.");
+    expect(loginForm).not.toContain("AUTH_PASSWORD");
   });
 
   it("keeps command center focused on operating attention", () => {
@@ -25,12 +71,32 @@ describe("premium production UX", () => {
     expect(layout).not.toContain("Postgres persistence active");
   });
 
+  it("does not expose internal runtime text on normal user pages", () => {
+    const combined = normalPageFiles.map(read).join("\n");
+
+    for (const term of forbiddenRuntimeTerms) {
+      expect(combined).not.toContain(term);
+    }
+  });
+
   it("keeps runtime details in developer settings only", () => {
     const settings = read("src/app/settings/page.tsx");
 
     expect(settings).toContain("Developer");
     expect(settings).toContain("Runtime details");
     expect(settings).toContain("developerStatus");
+  });
+
+  it("uses the route-aware app frame for public and app shells", () => {
+    const frame = read("src/components/app-frame.tsx");
+    const layout = read("src/app/layout.tsx");
+
+    expect(frame).toContain("public-shell");
+    expect(frame).toContain('pathname === "/"');
+    expect(frame).toContain('pathname === "/login"');
+    expect(layout).toContain("demoMode");
+    expect(layout).toContain("developerStatus");
+    expect(layout).toContain("publicLanding");
   });
 
   it("renders source onboarding and ask suggestions", () => {
@@ -53,5 +119,16 @@ describe("premium production UX", () => {
     expect(env).toContain("ENABLE_DEVELOPER_STATUS");
     expect(env).toContain("ENABLE_PUBLIC_LANDING");
     expect(env).toContain("ENABLE_MOCK_ACTIONS");
+  });
+
+  it("keeps the primary layout mobile-friendly", () => {
+    const css = read("src/app/globals.css");
+
+    expect(css).toContain("@media (max-width: 760px)");
+    expect(css).toContain(".app-shell");
+    expect(css).toContain(".public-shell");
+    expect(css).toContain(".login-layout");
+    expect(css).toContain("grid-template-columns: 1fr");
+    expect(css).toContain(".hero-panel h1");
   });
 });

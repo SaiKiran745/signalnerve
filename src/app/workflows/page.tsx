@@ -1,16 +1,14 @@
 import { WorkflowsPanel } from "@/components/workflows-panel";
+import { PageHeader } from "@/components/premium-ui";
 
 export default function WorkflowsPage() {
   return (
     <>
-      <section className="page-header">
-        <span className="eyebrow">Workflows</span>
-        <h1>Operating workflows</h1>
-        <p>
-          Generate evidence-backed briefs for recurring company cadences. Workflows can propose
-          actions, but execution remains approval-gated.
-        </p>
-      </section>
+      <PageHeader
+        eyebrow="Workflows"
+        title="Run operating workflows."
+        description="Generate leadership, planning, customer-risk, support, and roadmap briefs."
+      />
       <WorkflowsPanel />
     </>
   );

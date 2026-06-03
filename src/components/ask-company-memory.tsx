@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { CommandInput, EmptyState, EvidenceChip } from "@/components/premium-ui";
+import {
+  CommandInput,
+  EmptyState,
+  EvidenceChip,
+  FeedbackBanner,
+  LoadingState,
+} from "@/components/premium-ui";
 import type { MemoryQueryResult } from "@/types/company-brain";
 
 const exampleQuestions = [
@@ -19,30 +25,63 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
   const [result, setResult] = useState<MemoryQueryResult | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [banner, setBanner] = useState<{
+    title: string;
+    body?: string;
+    tone?: "info" | "success" | "warning" | "error";
+  } | null>(null);
 
   async function askMemory(nextQuestion = question) {
     setQuestion(nextQuestion);
     setIsAsking(true);
     setErrorMessage("");
-    const response = await fetch("/api/memory/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: nextQuestion }),
+    setBanner({
+      tone: "info",
+      title: "Searching company memory",
+      body: "Collecting cited evidence.",
     });
-    const data = (await response.json()) as MemoryQueryResult & { error?: string };
-    if (!response.ok) {
+    try {
+      const response = await fetch("/api/memory/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: nextQuestion }),
+      });
+      const data = (await response.json()) as MemoryQueryResult & { error?: string };
+      if (response.status === 401) {
+        setResult(null);
+        setErrorMessage("Please log in to ask SignalNerve.");
+        setBanner({ tone: "warning", title: "Please log in", body: "Sign in to ask questions." });
+        return;
+      }
+      if (!response.ok) {
+        setResult(null);
+        setErrorMessage(data.error ?? "Unable to answer right now.");
+        setBanner({ tone: "error", title: "Unable to answer", body: data.error });
+        return;
+      }
+      setResult(data);
+      setBanner({
+        tone: "success",
+        title: "Answer ready",
+        body: `${data.citations.length} citations included.`,
+      });
+    } catch {
       setResult(null);
-      setErrorMessage(data.error ?? "Unable to answer right now.");
+      setErrorMessage("Unable to answer right now.");
+      setBanner({ tone: "error", title: "Unable to answer", body: "Try again in a moment." });
+    } finally {
       setIsAsking(false);
-      return;
     }
-    setResult(data);
-    setIsAsking(false);
   }
 
   async function seedAndAsk(nextQuestion: string) {
     if (demoEnabled) {
-      await fetch("/api/demo/run", { method: "POST" });
+      const response = await fetch("/api/demo/run", { method: "POST" });
+      if (response.status === 401) {
+        setErrorMessage("Please log in to load a sample answer.");
+        setBanner({ tone: "warning", title: "Please log in", body: "Sign in to run the demo." });
+        return;
+      }
     }
     await askMemory(nextQuestion);
   }
@@ -91,6 +130,10 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
           <h2>Answer</h2>
           {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
         </div>
+        {banner ? (
+          <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
+        ) : null}
+        {isAsking ? <LoadingState label="Reading evidence" /> : null}
         {errorMessage ? (
           <EmptyState title="Unable to answer" body={errorMessage} />
         ) : result ? (

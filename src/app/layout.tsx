@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { Route } from "next";
-import { AppShell, SidebarNav, TopBar } from "@/components/premium-ui";
+import { AppFrame } from "@/components/app-frame";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import "./globals.css";
 
@@ -52,17 +52,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <AppShell>
-          <SidebarNav
-            primary={primaryNavigation}
-            secondary={secondaryNavigation}
-            developer={developerNavigation}
-          />
-          <main className="main">
-            <TopBar />
-            {children}
-          </main>
-        </AppShell>
+        <AppFrame
+          primary={primaryNavigation}
+          secondary={secondaryNavigation}
+          developer={developerNavigation}
+          publicLanding={flags.publicLanding}
+        >
+          {children}
+        </AppFrame>
       </body>
     </html>
   );

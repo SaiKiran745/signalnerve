@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageHeader } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getStorageRuntime } from "@/server/runtime/storage-mode";
 
@@ -35,11 +36,11 @@ export default function TrustPage() {
 
   return (
     <section className="stack">
-      <header className="page-header">
-        <span className="eyebrow">Trust</span>
-        <h1>Evidence, approval, and traceability by default</h1>
-        <p>SignalNerve is designed so teams can inspect why a recommendation exists.</p>
-      </header>
+      <PageHeader
+        eyebrow="Trust"
+        title="Understand how SignalNerve protects data."
+        description="Read-only first, evidence-backed answers, human approval, and auditability."
+      />
 
       <div className="source-grid">
         {trustCards.map((section) => (

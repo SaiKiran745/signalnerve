@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as actionsGET } from "./actions/route";
 import { GET as commandCenterGET } from "./command-center/route";
 import { POST as demoRunPOST } from "./demo/run/route";
+import { POST as memoryQueryPOST } from "./memory/query/route";
+import { GET as sourcesGET } from "./sources/route";
+import { listProposedActions } from "@/server/actions/service";
+import { answerCompanyMemoryQuestion } from "@/server/memory/query-service";
+import { listConnections } from "@/server/memory/store";
 import { getCommandCenterSummary, runCompanyBrainDemo } from "@/server/operating/service";
 
 vi.mock("@/server/operating/service", () => ({
@@ -58,6 +64,28 @@ vi.mock("@/server/operating/service", () => ({
   })),
 }));
 
+vi.mock("@/server/actions/service", () => ({
+  listProposedActions: vi.fn(async () => []),
+  proposeRecommendedActions: vi.fn(async () => []),
+}));
+
+vi.mock("@/server/memory/query-service", () => ({
+  answerCompanyMemoryQuestion: vi.fn(async () => ({
+    answer: "Ready.",
+    citations: [],
+    confidence: "low",
+    evidenceLabel: "Needs review",
+  })),
+}));
+
+vi.mock("@/server/memory/store", () => ({
+  listConnections: vi.fn(async () => []),
+}));
+
+vi.mock("@/server/integrations/registry", () => ({
+  listRegisteredAdapters: vi.fn(() => ["GITHUB"]),
+}));
+
 describe("protected API auth behavior", () => {
   const previousAuthMode = process.env.AUTH_MODE;
 
@@ -88,6 +116,27 @@ describe("protected API auth behavior", () => {
     expect(body).toEqual({ ok: false, error: "Authentication required" });
   });
 
+  it.each([
+    ["sources", () => sourcesGET(new Request("http://localhost/api/sources"))],
+    ["actions", () => actionsGET(new Request("http://localhost/api/actions"))],
+    [
+      "ask",
+      () =>
+        memoryQueryPOST(
+          new Request("http://localhost/api/memory/query", {
+            method: "POST",
+            body: JSON.stringify({ question: "What changed this week?" }),
+          }),
+        ),
+    ],
+  ])("returns 401 JSON for unauthenticated /api/%s", async (_name, callRoute) => {
+    const response = await callRoute();
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body).toEqual({ ok: false, error: "Authentication required" });
+  });
+
   it("allows authenticated users to call /api/command-center", async () => {
     const response = await commandCenterGET(authenticatedRequest("ADMIN"));
     const body = await response.json();
@@ -110,12 +159,33 @@ describe("protected API auth behavior", () => {
       expect(runCompanyBrainDemo).toHaveBeenCalledOnce();
     },
   );
+
+  it("allows authenticated users to load sources, ask, and actions", async () => {
+    const sourcesResponse = await sourcesGET(authenticatedRequest("ADMIN"));
+    const actionsResponse = await actionsGET(authenticatedRequest("ADMIN"));
+    const askResponse = await memoryQueryPOST(
+      authenticatedRequest(
+        "ADMIN",
+        "POST",
+        JSON.stringify({ question: "What changed this week?" }),
+      ),
+    );
+
+    expect(sourcesResponse.status).toBe(200);
+    expect(actionsResponse.status).toBe(200);
+    expect(askResponse.status).toBe(200);
+    expect(listConnections).toHaveBeenCalledOnce();
+    expect(listProposedActions).toHaveBeenCalledOnce();
+    expect(answerCompanyMemoryQuestion).toHaveBeenCalledOnce();
+  });
 });
 
-function authenticatedRequest(role: string, method = "GET") {
+function authenticatedRequest(role: string, method = "GET", body?: BodyInit) {
   return new Request("http://localhost/api/test", {
     method,
+    body,
     headers: {
+      "Content-Type": "application/json",
       "x-company-brain-user-id": `user-${role.toLowerCase()}`,
       "x-company-brain-org-id": "org-test",
       "x-company-brain-email": `${role.toLowerCase()}@example.com`,

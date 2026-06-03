@@ -174,6 +174,26 @@ export function LoadingState({ label = "Loading" }: { label?: string }) {
   );
 }
 
+export function FeedbackBanner({
+  tone = "info",
+  title,
+  body,
+}: {
+  tone?: "info" | "success" | "warning" | "error";
+  title: string;
+  body?: string;
+}) {
+  return (
+    <div
+      className={`feedback-banner feedback-${tone}`}
+      role={tone === "error" ? "alert" : "status"}
+    >
+      <strong>{title}</strong>
+      {body ? <span>{body}</span> : null}
+    </div>
+  );
+}
+
 export function TimelineItem({
   title,
   detail,

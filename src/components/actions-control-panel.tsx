@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Route } from "next";
-import { ActionCard, EmptyState } from "@/components/premium-ui";
+import { ActionCard, EmptyState, FeedbackBanner, LoadingState } from "@/components/premium-ui";
 import type { ProposedAction } from "@/types/company-brain";
 
 export function ActionsControlPanel({
@@ -11,24 +11,87 @@ export function ActionsControlPanel({
   mockActionsEnabled?: boolean;
 }) {
   const [actions, setActions] = useState<ProposedAction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isProposing, setIsProposing] = useState(false);
+  const [banner, setBanner] = useState<{
+    title: string;
+    body?: string;
+    tone?: "info" | "success" | "warning" | "error";
+  } | null>(null);
 
   async function loadActions() {
-    const response = await fetch("/api/actions", { cache: "no-store" });
-    const data = (await response.json()) as { actions: ProposedAction[] };
-    setActions(data.actions);
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/actions", { cache: "no-store" });
+      const data = (await response.json()) as { actions?: ProposedAction[]; error?: string };
+      if (response.status === 401) {
+        setBanner({ tone: "warning", title: "Please log in", body: "Sign in to review actions." });
+        return;
+      }
+      if (!response.ok || !data.actions) {
+        setBanner({ tone: "error", title: "Actions unavailable", body: data.error });
+        return;
+      }
+      setActions(data.actions);
+    } catch {
+      setBanner({ tone: "error", title: "Actions unavailable", body: "Try again in a moment." });
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function proposeActions() {
     setIsProposing(true);
-    await fetch("/api/demo/seed", { method: "POST" });
-    await fetch("/api/graph", { method: "POST" });
-    await fetch("/api/alerts", { method: "POST" });
-    await fetch("/api/risks", { method: "POST" });
-    const response = await fetch("/api/actions", { method: "POST" });
-    const data = (await response.json()) as { actions: ProposedAction[] };
-    setActions(data.actions);
-    setIsProposing(false);
+    setBanner({
+      tone: "info",
+      title: "Generating recommendations",
+      body: "Finding evidence-backed actions for current risks.",
+    });
+    try {
+      for (const endpoint of ["/api/demo/seed", "/api/graph", "/api/alerts", "/api/risks"]) {
+        const response = await fetch(endpoint, { method: "POST" });
+        if (response.status === 401) {
+          setBanner({
+            tone: "warning",
+            title: "Please log in",
+            body: "Sign in to generate recommendations.",
+          });
+          return;
+        }
+        if (!response.ok) {
+          setBanner({ tone: "error", title: "Recommendation run failed" });
+          return;
+        }
+      }
+      const response = await fetch("/api/actions", { method: "POST" });
+      const data = (await response.json()) as { actions?: ProposedAction[]; error?: string };
+      if (response.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to generate recommendations.",
+        });
+        return;
+      }
+      if (!response.ok || !data.actions) {
+        setBanner({ tone: "error", title: "Recommendation run failed", body: data.error });
+        return;
+      }
+      setActions(data.actions);
+      setBanner({
+        tone: "success",
+        title: "Recommendations ready",
+        body: `${data.actions.length} actions are ready to review.`,
+      });
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "Recommendation run failed",
+        body: "Try again in a moment.",
+      });
+    } finally {
+      setIsProposing(false);
+    }
   }
 
   useEffect(() => {
@@ -57,6 +120,10 @@ export function ActionsControlPanel({
           Generate recommendations
         </button>
       </div>
+      {banner ? (
+        <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
+      ) : null}
+      {isLoading ? <LoadingState label="Loading action queue" /> : null}
 
       {actions.length === 0 ? (
         <EmptyState
