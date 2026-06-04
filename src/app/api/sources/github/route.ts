@@ -17,7 +17,19 @@ const setupSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const body = setupSchema.parse(await request.json());
+  const parsed = setupSchema.safeParse(await request.json());
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Use owner/repo format, for example SaiKiran745/signalnerve.",
+      },
+      { status: 400 },
+    );
+  }
+
+  const body = parsed.data;
   return withApiSession(request, async (user) => {
     const result = await setupGitHubSource(user, body);
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });

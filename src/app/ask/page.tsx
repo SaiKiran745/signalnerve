@@ -12,7 +12,7 @@ export default function AskPage() {
         title="Ask SignalNerve anything about your company."
         description="Get cited answers, related risks, graph context, and recommended next steps."
       />
-      <AskCompanyMemory demoEnabled={flags.demoMode} />
+      <AskCompanyMemory demoEnabled={flags.demoMode} hideDemoData={flags.hideDemoDataFromAsk} />
     </>
   );
 }

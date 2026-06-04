@@ -71,9 +71,151 @@ describe("hybrid retrieval ranking", () => {
     expect(evidence[0]?.artifact.sourceType).toBe("GITHUB");
     expect(describeRetrievalRuntime().rankSignals).toContain("graph relevance");
   });
+
+  it("prioritizes real GitHub artifacts for repo, issue, and PR questions", async () => {
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_github_issue",
+        "GITHUB",
+        "Export timeout issue",
+        "Issue #42 in acme/app\nState: open\nLabels: bug\nExport timeout is stale and has no owner.",
+        { dataMode: "real", integrationMode: "real", repository: "acme/app" },
+      ),
+      artifact(
+        "artifact_real_github_pr",
+        "GITHUB",
+        "Improve export worker",
+        "Pull request #77 in acme/app\nState: open\nPR changes export worker retry behavior.",
+        { dataMode: "real", integrationMode: "real", repository: "acme/app" },
+      ),
+      artifact(
+        "artifact_demo_slack",
+        "SLACK",
+        "Demo roadmap discussion",
+        "Demo team mentioned export timeout in a sample customer thread.",
+        { dataMode: "demo" },
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const repoEvidence = await retrieveRelevantEvidence({
+      user,
+      question: "What changed recently in this repo?",
+      limit: 3,
+    });
+    const issueEvidence = await retrieveRelevantEvidence({
+      user,
+      question: "Which issues are stale?",
+      limit: 3,
+    });
+    const prEvidence = await retrieveRelevantEvidence({
+      user,
+      question: "Which PRs changed important parts of the product?",
+      limit: 3,
+    });
+
+    expect(repoEvidence.every((item) => item.artifact.sourceType === "GITHUB")).toBe(true);
+    expect(repoEvidence.every((item) => item.artifact.metadata.dataMode === "real")).toBe(true);
+    expect(issueEvidence[0]?.artifact.id).toBe("artifact_real_github_issue");
+    expect(prEvidence[0]?.artifact.id).toBe("artifact_real_github_pr");
+  });
+
+  it("returns no evidence for unmatched real GitHub repo questions", async () => {
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_github_issue",
+        "GITHUB",
+        "Export timeout issue",
+        "Issue #42 in acme/app\nState: open\nExport timeout is stale and has no owner.",
+        { dataMode: "real", integrationMode: "real", repository: "acme/app" },
+      ),
+      artifact(
+        "artifact_demo_slack",
+        "SLACK",
+        "Quantum payroll",
+        "Demo sample mentions quantum payroll.",
+        { dataMode: "demo" },
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const evidence = await retrieveRelevantEvidence({
+      user,
+      question: "Does this repo mention quantum payroll?",
+      limit: 3,
+    });
+
+    expect(evidence).toHaveLength(0);
+  });
 });
 
-function artifact(id: string, sourceType: "GITHUB" | "SLACK", title: string, body: string) {
+function artifact(
+  id: string,
+  sourceType: "GITHUB" | "SLACK",
+  title: string,
+  body: string,
+  metadata: Record<string, unknown> = {},
+) {
   const user = getPlaceholderSession();
   return {
     id,
@@ -88,7 +230,7 @@ function artifact(id: string, sourceType: "GITHUB" | "SLACK", title: string, bod
     updatedAt: "2026-06-01T00:00:00.000Z",
     url: "https://example.com",
     kind: sourceType === "GITHUB" ? ("ISSUE" as const) : ("MESSAGE" as const),
-    metadata: {},
+    metadata,
     permissions: {
       visibility: "organization" as const,
       allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"] as const,

@@ -3,6 +3,7 @@ export type FeatureFlags = {
   developerStatus: boolean;
   publicLanding: boolean;
   mockActions: boolean;
+  hideDemoDataFromAsk: boolean;
 };
 
 function enabled(value: string | undefined, defaultValue: boolean) {
@@ -19,5 +20,6 @@ export function getFeatureFlags(): FeatureFlags {
     developerStatus: enabled(process.env.ENABLE_DEVELOPER_STATUS, false),
     publicLanding: enabled(process.env.ENABLE_PUBLIC_LANDING, true),
     mockActions: enabled(process.env.ENABLE_MOCK_ACTIONS, true),
+    hideDemoDataFromAsk: enabled(process.env.HIDE_DEMO_DATA_FROM_ASK, false),
   };
 }

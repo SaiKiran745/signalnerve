@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { CommandCenter } from "@/components/command-center";
+import { CTAButton, PublicNav, SecondaryButton } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 const productLoop = [
@@ -44,20 +44,7 @@ export default function HomePage() {
 
   return (
     <section className="landing-page">
-      <nav className="landing-nav" aria-label="Public navigation">
-        <Link className="landing-brand" href="/">
-          <strong>SignalNerve</strong>
-          <span>Operating intelligence</span>
-        </Link>
-        <div className="button-row">
-          <Link className="secondary-button compact-button" href="/login">
-            Log in
-          </Link>
-          <Link className="primary-button compact-button" href="/login">
-            Request access
-          </Link>
-        </div>
-      </nav>
+      <PublicNav />
 
       <div className="hero-panel">
         <span className="eyebrow">Operating intelligence for AI-native teams</span>
@@ -67,12 +54,8 @@ export default function HomePage() {
           graph, risk alerts, and human-approved actions.
         </p>
         <div className="button-row">
-          <Link className="primary-button" href="/login">
-            Request access
-          </Link>
-          <Link className="secondary-button" href="/demo">
-            Watch demo
-          </Link>
+          <CTAButton href="/login">Request access</CTAButton>
+          <SecondaryButton href="/demo">Watch demo</SecondaryButton>
         </div>
       </div>
 
@@ -142,12 +125,8 @@ export default function HomePage() {
         <article className="panel final-cta">
           <h2>Start with one repo.</h2>
           <div className="button-row">
-            <Link className="primary-button" href="/login">
-              Open app
-            </Link>
-            <Link className="secondary-button" href="/trust">
-              Read trust notes
-            </Link>
+            <CTAButton href="/login">Open app</CTAButton>
+            <SecondaryButton href="/trust">Read trust notes</SecondaryButton>
           </div>
         </article>
       </section>

@@ -1,18 +1,10 @@
-import Link from "next/link";
 import { LoginForm } from "@/components/login-form";
+import { PublicNav } from "@/components/premium-ui";
 
 export default function LoginPage() {
   return (
     <section className="login-page">
-      <nav className="landing-nav" aria-label="Login navigation">
-        <Link className="landing-brand" href="/">
-          <strong>SignalNerve</strong>
-          <span>Operating intelligence</span>
-        </Link>
-        <Link className="secondary-button compact-button" href="/">
-          Back to overview
-        </Link>
-      </nav>
+      <PublicNav showLogin={false} ctaLabel="Back to overview" ctaHref="/" />
 
       <div className="login-layout">
         <div className="login-copy">

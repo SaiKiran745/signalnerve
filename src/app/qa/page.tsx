@@ -19,11 +19,24 @@ export default async function QAPage() {
       </header>
 
       <div className="dashboard-grid">
-        <Metric label="Artifacts" value={summary.artifactCount} />
+        <Metric label="Real GitHub artifacts" value={summary.realArtifactCount} />
+        <Metric label="Demo GitHub artifacts" value={summary.demoArtifactCount} />
         <Metric label="Chunks" value={summary.chunkCount} />
         <Metric label="Embeddings" value={summary.embeddingCount} />
-        <Metric label="Duplicates" value={summary.duplicateCount} />
       </div>
+
+      <article className="panel">
+        <h2>Ask readiness</h2>
+        <dl className="metadata-list">
+          <Row label="Connected repo" value={summary.connectedRepository ?? "Not connected"} />
+          <Row
+            label="Last real GitHub sync"
+            value={summary.lastSyncedAt ? new Date(summary.lastSyncedAt).toLocaleString() : "Never"}
+          />
+          <Row label="Ask can use real GitHub" value={summary.askCanUseRealGitHub ? "yes" : "no"} />
+          <Row label="Duplicate artifacts" value={summary.duplicateCount} />
+        </dl>
+      </article>
 
       <div className="detail-grid">
         <article className="panel">
@@ -83,14 +96,16 @@ export default async function QAPage() {
       </div>
 
       <article className="panel">
-        <h2>Sample artifacts</h2>
+        <h2>Sample real GitHub artifacts</h2>
         <div className="mini-list">
-          {summary.sampleArtifacts.map((artifact) => (
+          {summary.sampleRealArtifacts.map((artifact) => (
             <Link href={`/memory/${artifact.id}`} key={artifact.id}>
               {artifact.kind}: {artifact.title}
             </Link>
           ))}
-          {summary.sampleArtifacts.length === 0 ? <p>No GitHub artifacts ingested yet.</p> : null}
+          {summary.sampleRealArtifacts.length === 0 ? (
+            <p>No real GitHub artifacts ingested yet.</p>
+          ) : null}
         </div>
       </article>
 

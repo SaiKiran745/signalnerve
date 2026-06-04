@@ -142,9 +142,14 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
       url: item.html_url,
       kind,
       metadata: {
+        dataMode: this.config(connection).token ? "real" : "demo",
+        sourceProvider: "github",
         repository,
+        repoOwner: repository.split("/")[0] ?? "",
+        repoName: repository.split("/")[1] ?? "",
         number: item.number,
         state: item.state,
+        author: item.user?.login ?? "deleted-user",
         labels,
         assignees,
         closedAt: item.closed_at ?? null,
@@ -360,7 +365,7 @@ async function githubErrorMessage(
   }
 
   if (response.status === 404) {
-    return `${prefix}. Repository not found, or the token cannot access a private repository.${detail}`;
+    return `${prefix}. Repository not found or token does not have access.${detail}`;
   }
 
   if (response.status === 429) {

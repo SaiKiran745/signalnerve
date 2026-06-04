@@ -16,7 +16,7 @@ export class MockAiProvider implements AiProvider {
     if (topEvidence.length === 0) {
       return {
         answer:
-          "I do not have enough source evidence in company memory to answer this yet. Sync demo sources or connect a real source first.",
+          "I do not have enough source evidence in company memory to answer this yet. Connect or sync a source first.",
         citations: [],
         provider: this.name,
         model: this.model,

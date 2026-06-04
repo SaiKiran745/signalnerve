@@ -5,6 +5,7 @@ import { answerCompanyMemoryQuestion } from "@/server/memory/query-service";
 
 const querySchema = z.object({
   question: z.string().min(3).max(500),
+  sourceScope: z.enum(["all", "current_repo", "real_github", "demo"]).optional(),
 });
 
 export async function POST(request: Request) {
@@ -13,6 +14,7 @@ export async function POST(request: Request) {
     const result = await answerCompanyMemoryQuestion({
       user,
       question: body.question,
+      sourceScope: body.sourceScope,
     });
 
     return NextResponse.json(result);

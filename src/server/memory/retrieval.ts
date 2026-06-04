@@ -1,4 +1,10 @@
-import type { AuthenticatedUser, EvidenceConfidence, QueryEvidence } from "@/types/company-brain";
+import type {
+  AuthenticatedUser,
+  EvidenceConfidence,
+  QueryEvidence,
+  QuerySourceScope,
+  SourceArtifact,
+} from "@/types/company-brain";
 import { getEmbeddingProvider, cosineSimilarity } from "@/server/ai/embedding-provider";
 import { listChunks, listEmbeddings, listArtifactsForUser } from "@/server/memory/store";
 import { getGraphSnapshot } from "@/server/graph/extraction-service";
@@ -7,6 +13,7 @@ export async function retrieveRelevantEvidence(params: {
   user: AuthenticatedUser;
   question: string;
   limit?: number;
+  sourceScope?: QuerySourceScope;
 }): Promise<QueryEvidence[]> {
   const provider = getEmbeddingProvider();
   const queryEmbedding = await provider.embed(params.question);
@@ -15,6 +22,7 @@ export async function retrieveRelevantEvidence(params: {
   const accessibleArtifacts = await listArtifactsForUser(params.user);
   const accessibleArtifactIds = new Set(accessibleArtifacts.map((artifact) => artifact.id));
   const artifactsById = new Map(accessibleArtifacts.map((artifact) => [artifact.id, artifact]));
+  const retrievalPlan = planRetrieval(params.question, accessibleArtifacts, params.sourceScope);
   const graph = await getGraphSnapshot(params.user).catch(() => ({
     nodes: [],
     edges: [],
@@ -39,20 +47,35 @@ export async function retrieveRelevantEvidence(params: {
         return undefined;
       }
 
+      if (!retrievalPlan.allowedArtifactIds.has(artifact.id)) {
+        return undefined;
+      }
+
       const semanticScore = cosineSimilarity(queryEmbedding, embedding.vector);
       const keywordScore = keywordOverlap(params.question, `${artifact.title} ${chunk.content}`);
       const recencyScore = recencyBoost(artifact.updatedAt);
       const sourceScore = sourceTypeBoost(artifact.sourceType, params.question);
+      const realGitHubScore = realGitHubBoost(artifact, retrievalPlan);
+      const artifactIntentScore = artifactIntentBoost(artifact, params.question);
       const graphScore = graphArtifactIds.has(artifact.id) ? 1 : 0;
       const confidenceScore = confidenceBoost(artifact.confidence);
       const rawScore =
-        semanticScore * 0.55 +
-        keywordScore * 0.22 +
-        recencyScore * 0.08 +
-        sourceScore * 0.05 +
+        semanticScore * 0.35 +
+        keywordScore * 0.25 +
+        recencyScore * 0.07 +
+        sourceScore * 0.08 +
+        realGitHubScore * 0.12 +
+        artifactIntentScore * 0.1 +
         graphScore * 0.05 +
         confidenceScore * 0.05;
-      const score = keywordScore === 0 && sourceScore < 1 ? Math.min(rawScore, 0.12) : rawScore;
+      const score =
+        retrievalPlan.requiresRealGitHub &&
+        !retrievalPlan.isGenericRepoQuestion &&
+        keywordScore === 0
+          ? Math.min(rawScore, 0.1)
+          : keywordScore === 0 && sourceScore < 1
+            ? Math.min(rawScore, 0.12)
+            : rawScore;
 
       return {
         chunk,
@@ -61,8 +84,19 @@ export async function retrieveRelevantEvidence(params: {
       };
     })
     .filter((item): item is QueryEvidence => Boolean(item))
+    .filter((item) => {
+      if (!retrievalPlan.requiresRealGitHub || retrievalPlan.isGenericRepoQuestion) {
+        return true;
+      }
+
+      return item.score >= 0.18;
+    })
     .sort((left, right) => right.score - left.score)
     .slice(0, params.limit ?? 6);
+}
+
+export function shouldPreferRealGitHub(question: string, artifacts: SourceArtifact[]): boolean {
+  return isRepoRelatedQuestion(question, realGitHubRepositories(artifacts));
 }
 
 export function describeRetrievalRuntime() {
@@ -153,6 +187,15 @@ function recencyBoost(updatedAt: string): number {
 function sourceTypeBoost(sourceType: string, question: string): number {
   const normalized = question.toLowerCase();
 
+  if (
+    /\b(repo|repository|github|issue|issues|pr|prs|pull request|pull requests|code|stale|owner)\b/.test(
+      normalized,
+    ) &&
+    sourceType === "GITHUB"
+  ) {
+    return 1;
+  }
+
   if (normalized.includes("customer") && ["SLACK", "MEETING_TRANSCRIPT"].includes(sourceType)) {
     return 1;
   }
@@ -166,6 +209,118 @@ function sourceTypeBoost(sourceType: string, question: string): number {
   }
 
   return 0.35;
+}
+
+function planRetrieval(
+  question: string,
+  artifacts: SourceArtifact[],
+  sourceScope: QuerySourceScope = "all",
+) {
+  const realGitHubArtifacts = artifacts.filter(isRealGitHubArtifact);
+  const demoArtifacts = artifacts.filter((artifact) => !isRealGitHubArtifact(artifact));
+  const repositories = realGitHubRepositories(artifacts);
+  const repoRelated = isRepoRelatedQuestion(question, repositories);
+  const requiresRealGitHub =
+    sourceScope === "current_repo" ||
+    sourceScope === "real_github" ||
+    (sourceScope === "all" && repoRelated && realGitHubArtifacts.length > 0);
+  const currentRepo = repositories[0];
+  const allowedArtifacts =
+    sourceScope === "demo"
+      ? demoArtifacts
+      : requiresRealGitHub
+        ? realGitHubArtifacts.filter((artifact) =>
+            sourceScope === "current_repo" && currentRepo
+              ? artifact.metadata.repository === currentRepo
+              : true,
+          )
+        : artifacts;
+
+  return {
+    allowedArtifactIds: new Set(allowedArtifacts.map((artifact) => artifact.id)),
+    requiresRealGitHub,
+    repositories,
+    isGenericRepoQuestion: isGenericRepoQuestion(question),
+  };
+}
+
+function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
+  return (
+    artifact.sourceType === "GITHUB" &&
+    (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
+  );
+}
+
+function realGitHubRepositories(artifacts: SourceArtifact[]): string[] {
+  return Array.from(
+    new Set(
+      artifacts
+        .filter(isRealGitHubArtifact)
+        .map((artifact) => artifact.metadata.repository)
+        .filter((repository): repository is string => typeof repository === "string"),
+    ),
+  );
+}
+
+function isRepoRelatedQuestion(question: string, repositories: string[]): boolean {
+  const normalized = question.toLowerCase();
+  const repoPattern =
+    /\b(repo|repository|github|issue|issues|pr|prs|pull request|pull requests|code|stale work|owner)\b/;
+
+  return (
+    repoPattern.test(normalized) ||
+    repositories.some((repository) => normalized.includes(repository.toLowerCase()))
+  );
+}
+
+function isGenericRepoQuestion(question: string): boolean {
+  const normalized = question.toLowerCase();
+  return [
+    "what does this repo contain",
+    "what does this repository contain",
+    "what changed recently",
+    "what should engineering focus on",
+    "which issues are stale",
+    "which prs",
+    "which pull requests",
+  ].some((term) => normalized.includes(term));
+}
+
+function realGitHubBoost(artifact: SourceArtifact, plan: ReturnType<typeof planRetrieval>): number {
+  if (!plan.requiresRealGitHub) {
+    return isRealGitHubArtifact(artifact) ? 0.4 : 0;
+  }
+
+  if (!isRealGitHubArtifact(artifact)) {
+    return 0;
+  }
+
+  return plan.repositories.includes(String(artifact.metadata.repository)) ? 1 : 0.85;
+}
+
+function artifactIntentBoost(artifact: SourceArtifact, question: string): number {
+  const normalizedQuestion = question.toLowerCase();
+  const artifactText = `${artifact.title} ${artifact.body}`.toLowerCase();
+  const isPullRequestQuestion = /\b(pr|prs|pull request|pull requests)\b/.test(normalizedQuestion);
+  const isIssueQuestion = /\b(issue|issues|bug|bugs|stale|owner)\b/.test(normalizedQuestion);
+  const isPullRequestArtifact =
+    artifact.metadata.isPullRequest === true ||
+    /\b(pr|pull request)\b/.test(artifactText) ||
+    artifact.kind === "PULL_REQUEST";
+  const isIssueArtifact =
+    artifact.kind === "ISSUE" ||
+    /\b(issue|bug)\b/.test(artifactText) ||
+    artifact.metadata.isIssue === true;
+
+  if (isPullRequestQuestion) {
+    return isPullRequestArtifact ? 1 : 0;
+  }
+
+  if (isIssueQuestion) {
+    return isIssueArtifact && !isPullRequestArtifact ? 1 : 0;
+  }
+
+  return 0;
 }
 
 function confidenceBoost(confidence: EvidenceConfidence): number {

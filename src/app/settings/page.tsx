@@ -44,7 +44,10 @@ export default function SettingsPage() {
         <article className="panel">
           <span className="source-type">Sources</span>
           <h2>Connected data</h2>
-          <p>Connect one read-only GitHub repository first. More source setup flows can follow.</p>
+          <p>
+            Connect one read-only GitHub repository first. Demo data in Ask is{" "}
+            {flags.hideDemoDataFromAsk ? "hidden" : "available"}.
+          </p>
         </article>
 
         <article className="panel">

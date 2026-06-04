@@ -4,6 +4,7 @@ import { GET as commandCenterGET } from "./command-center/route";
 import { POST as demoRunPOST } from "./demo/run/route";
 import { POST as memoryQueryPOST } from "./memory/query/route";
 import { GET as sourcesGET } from "./sources/route";
+import { POST as githubPOST } from "./sources/github/route";
 import { listProposedActions } from "@/server/actions/service";
 import { answerCompanyMemoryQuestion } from "@/server/memory/query-service";
 import { listConnections } from "@/server/memory/store";
@@ -177,6 +178,19 @@ describe("protected API auth behavior", () => {
     expect(listConnections).toHaveBeenCalledOnce();
     expect(listProposedActions).toHaveBeenCalledOnce();
     expect(answerCompanyMemoryQuestion).toHaveBeenCalledOnce();
+  });
+
+  it("returns friendly 400 JSON for invalid GitHub repo format", async () => {
+    const response = await githubPOST(
+      new Request("http://localhost/api/sources/github", {
+        method: "POST",
+        body: JSON.stringify({ repository: "not-a-repo", token: "redacted" }),
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error).toBe("Use owner/repo format, for example SaiKiran745/signalnerve.");
   });
 });
 

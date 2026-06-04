@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -49,6 +49,8 @@ export function SidebarNav({
   );
 }
 
+export const AppSidebar = SidebarNav;
+
 export function TopBar() {
   return (
     <div className="topbar">
@@ -57,6 +59,31 @@ export function TopBar() {
         Ask SignalNerve
       </Link>
     </div>
+  );
+}
+
+export const AppTopBar = TopBar;
+
+export function PublicNav({
+  showLogin = true,
+  ctaLabel = "Request access",
+  ctaHref = "/login",
+}: {
+  showLogin?: boolean;
+  ctaLabel?: string;
+  ctaHref?: Route;
+}) {
+  return (
+    <nav className="landing-nav" aria-label="Public navigation">
+      <Link className="landing-brand" href="/">
+        <strong>SignalNerve</strong>
+        <span>Operating intelligence</span>
+      </Link>
+      <div className="button-row">
+        {showLogin ? <SecondaryButton href="/login">Log in</SecondaryButton> : null}
+        <CTAButton href={ctaHref}>{ctaLabel}</CTAButton>
+      </div>
+    </nav>
   );
 }
 
@@ -147,6 +174,10 @@ export function EvidenceChip({ label }: { label: string }) {
   return <span className="evidence-chip">{label}</span>;
 }
 
+export function StatusPill({ label }: { label: string }) {
+  return <span className="status-pill">{label}</span>;
+}
+
 export function EmptyState({
   title,
   body,
@@ -194,6 +225,10 @@ export function FeedbackBanner({
   );
 }
 
+export function ErrorBanner({ title, body }: { title: string; body?: string }) {
+  return <FeedbackBanner tone="error" title={title} body={body} />;
+}
+
 export function TimelineItem({
   title,
   detail,
@@ -232,6 +267,26 @@ export function ActionCard({
   );
 }
 
+export function AlertCard({
+  title,
+  body,
+  severity,
+  href,
+}: {
+  title: string;
+  body: string;
+  severity: string;
+  href: Route;
+}) {
+  return (
+    <Link className="citation insight-card" href={href}>
+      <RiskBadge level={severity} />
+      <strong>{title}</strong>
+      <span>{body}</span>
+    </Link>
+  );
+}
+
 export function SourceStatusCard({
   title,
   status,
@@ -255,6 +310,8 @@ export function SourceStatusCard({
   );
 }
 
+export const SourceCard = SourceStatusCard;
+
 export function CommandInput({
   value,
   onChange,
@@ -273,6 +330,43 @@ export function CommandInput({
       rows={4}
     />
   );
+}
+
+export function CTAButton({ href, children }: { href: Route; children: ReactNode }) {
+  return (
+    <Link className="primary-button compact-button" href={href}>
+      {children}
+    </Link>
+  );
+}
+
+export function SecondaryButton({ href, children }: { href: Route; children: ReactNode }) {
+  return (
+    <Link className="secondary-button compact-button" href={href}>
+      {children}
+    </Link>
+  );
+}
+
+export function CardGrid({ children, columns = 3 }: { children: ReactNode; columns?: 2 | 3 | 4 }) {
+  return <div className={`card-grid card-grid-${columns}`}>{children}</div>;
+}
+
+export function FormField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="field-label">
+      {label}
+      {children}
+    </label>
+  );
+}
+
+export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} />;
+}
+
+export function SelectInput(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} />;
 }
 
 function labelize(value: string) {

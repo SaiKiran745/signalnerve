@@ -40,6 +40,11 @@ describe("GitHub real-ready adapter", () => {
     expect(artifact.kind).toBe("ISSUE");
     expect(artifact.externalId).toBe("acme/app#42");
     expect(artifact.metadata.repository).toBe("acme/app");
+    expect(artifact.metadata.dataMode).toBe("real");
+    expect(artifact.metadata.sourceProvider).toBe("github");
+    expect(artifact.metadata.repoOwner).toBe("acme");
+    expect(artifact.metadata.repoName).toBe("app");
+    expect(artifact.metadata.author).toBe("octo");
     expect(artifact.metadata.assignees).toEqual(["sai"]);
     expect(artifact.metadata.commentsIncluded).toBe(true);
     expect(artifact.metadata.linkedReferences).toEqual([7]);
@@ -143,6 +148,6 @@ describe("GitHub real-ready adapter", () => {
       config: { token: "token", repositories: ["acme/app"] },
     });
 
-    expect(notFound.message).toContain("Repository not found");
+    expect(notFound.message).toContain("Repository not found or token does not have access");
   });
 });

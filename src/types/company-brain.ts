@@ -159,9 +159,13 @@ export type QueryEvidence = {
   score: number;
 };
 
+export type QuerySourceScope = "all" | "current_repo" | "real_github" | "demo";
+
 export type MemoryQueryResult = AiAnswer & {
   question: string;
   retrievedEvidence: QueryEvidence[];
+  sourceScope?: QuerySourceScope;
+  sourceScopeLabel?: string;
   relatedAlerts?: IntelligenceAlert[];
   relatedRisks?: RiskScore[];
   relatedActions?: ProposedAction[];

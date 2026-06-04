@@ -329,6 +329,23 @@ button:disabled {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.card-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.card-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.card-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.card-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .source-type {
   color: var(--accent-strong);
   font-size: 12px;
@@ -1034,6 +1051,9 @@ textarea {
   }
 
   .source-grid,
+  .card-grid-2,
+  .card-grid-3,
+  .card-grid-4,
   .ask-layout,
   .detail-grid,
   .artifact-row,

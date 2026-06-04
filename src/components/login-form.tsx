@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FeedbackBanner } from "@/components/premium-ui";
+import { FeedbackBanner, FormField, SelectInput, TextInput } from "@/components/premium-ui";
 
 export function LoginForm() {
   const [message, setMessage] = useState("Enter your workspace credentials.");
@@ -41,33 +41,28 @@ export function LoginForm() {
         <p>Access sources, intelligence, approvals, and audit history.</p>
       </div>
       <div className="form-grid two-column">
-        <label className="field-label">
-          Email
-          <input name="email" type="email" defaultValue="founder@example.com" required />
-        </label>
-        <label className="field-label">
-          Name
-          <input name="name" defaultValue="Design Partner" />
-        </label>
+        <FormField label="Email">
+          <TextInput name="email" type="email" defaultValue="founder@example.com" required />
+        </FormField>
+        <FormField label="Name">
+          <TextInput name="name" defaultValue="Design Partner" />
+        </FormField>
       </div>
       <div className="form-grid two-column">
-        <label className="field-label">
-          Workspace
-          <input name="organizationId" defaultValue="local-org" required />
-        </label>
-        <label className="field-label">
-          Role
-          <select name="role" defaultValue="admin">
+        <FormField label="Workspace">
+          <TextInput name="organizationId" defaultValue="local-org" required />
+        </FormField>
+        <FormField label="Role">
+          <SelectInput name="role" defaultValue="admin">
             <option value="admin">Admin</option>
             <option value="operator">Operator</option>
             <option value="viewer">Viewer</option>
-          </select>
-        </label>
+          </SelectInput>
+        </FormField>
       </div>
-      <label className="field-label">
-        Password
-        <input name="password" type="password" required />
-      </label>
+      <FormField label="Password">
+        <TextInput name="password" type="password" required />
+      </FormField>
       <button className="primary-button full-button" type="submit">
         Log in
       </button>

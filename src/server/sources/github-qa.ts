@@ -11,8 +11,12 @@ import {
 
 export type GitHubQASummary = {
   artifactCount: number;
+  realArtifactCount: number;
+  demoArtifactCount: number;
   chunkCount: number;
   embeddingCount: number;
+  connectedRepository?: string;
+  askCanUseRealGitHub: boolean;
   sourceCoverage: {
     issues: number;
     pullRequests: number;
@@ -25,6 +29,7 @@ export type GitHubQASummary = {
   topLabels: Array<{ label: string; count: number }>;
   topAuthors: Array<{ label: string; count: number }>;
   sampleArtifacts: Array<{ id: string; title: string; url: string; kind: string }>;
+  sampleRealArtifacts: Array<{ id: string; title: string; url: string; kind: string }>;
   graphExtraction: {
     hasRun: boolean;
     realNodeCount: number;
@@ -50,16 +55,34 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
       listProposedActions(user),
     ]);
   const githubArtifacts = artifacts.filter((artifact) => artifact.sourceType === "GITHUB");
+  const realGithubArtifacts = githubArtifacts.filter(isRealGitHubArtifact);
+  const demoGithubArtifacts = githubArtifacts.filter((artifact) => !isRealGitHubArtifact(artifact));
   const githubArtifactIds = new Set(githubArtifacts.map((artifact) => artifact.id));
   const githubChunks = chunks.filter((chunk) => githubArtifactIds.has(chunk.artifactId));
   const githubChunkIds = new Set(githubChunks.map((chunk) => chunk.id));
   const githubEmbeddings = embeddings.filter((embedding) => githubChunkIds.has(embedding.chunkId));
   const githubConnection = connections.find((connection) => connection.sourceType === "GITHUB");
+  const connectedRepository =
+    firstString(githubConnection?.metadata.repositories) ??
+    githubConnection?.metadata.repository?.toString() ??
+    firstString(
+      githubArtifacts.map((artifact) =>
+        typeof artifact.metadata.repository === "string" ? artifact.metadata.repository : "",
+      ),
+    );
 
   return {
     artifactCount: githubArtifacts.length,
+    realArtifactCount: realGithubArtifacts.length,
+    demoArtifactCount: demoGithubArtifacts.length,
     chunkCount: githubChunks.length,
     embeddingCount: githubEmbeddings.length,
+    connectedRepository,
+    askCanUseRealGitHub:
+      realGithubArtifacts.length > 0 &&
+      githubChunks.some((chunk) =>
+        realGithubArtifacts.some((artifact) => artifact.id === chunk.artifactId),
+      ),
     sourceCoverage: {
       issues: githubArtifacts.filter((artifact) => artifact.kind === "ISSUE").length,
       pullRequests: githubArtifacts.filter((artifact) => artifact.kind === "PULL_REQUEST").length,
@@ -86,6 +109,12 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
       url: artifact.url,
       kind: artifact.kind,
     })),
+    sampleRealArtifacts: realGithubArtifacts.slice(0, 6).map((artifact) => ({
+      id: artifact.id,
+      title: artifact.title,
+      url: artifact.url,
+      kind: artifact.kind,
+    })),
     graphExtraction: {
       hasRun: graph.nodes.length > 0,
       realNodeCount: graph.nodes.filter((node) => node.metadata.realData === true).length,
@@ -101,6 +130,21 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
       ).length,
     },
   };
+}
+
+function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
+  return (
+    artifact.sourceType === "GITHUB" &&
+    (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
+  );
+}
+
+function firstString(value: unknown): string | undefined {
+  if (Array.isArray(value)) {
+    return value.find((item): item is string => typeof item === "string" && item.length > 0);
+  }
+
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 function missingFields(artifacts: SourceArtifact[]): Record<string, number> {

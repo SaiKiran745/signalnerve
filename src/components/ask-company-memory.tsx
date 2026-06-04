@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
   CommandInput,
@@ -9,7 +9,11 @@ import {
   FeedbackBanner,
   LoadingState,
 } from "@/components/premium-ui";
-import type { MemoryQueryResult } from "@/types/company-brain";
+import type {
+  MemoryQueryResult,
+  QuerySourceScope,
+  SourceConnectionView,
+} from "@/types/company-brain";
 
 const exampleQuestions = [
   "What changed this week?",
@@ -20,8 +24,25 @@ const exampleQuestions = [
   "Prepare a founder update.",
 ];
 
-export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean }) {
+const repoQuestions = [
+  "What does this repo contain?",
+  "What changed recently in this repo?",
+  "Which issues are stale?",
+  "Which PRs changed important parts of the product?",
+  "What should engineering focus on?",
+];
+
+export function AskCompanyMemory({
+  demoEnabled = true,
+  hideDemoData = false,
+}: {
+  demoEnabled?: boolean;
+  hideDemoData?: boolean;
+}) {
   const [question, setQuestion] = useState(exampleQuestions[0] ?? "");
+  const [sourceScope, setSourceScope] = useState<QuerySourceScope>("all");
+  const [connectedRepo, setConnectedRepo] = useState("");
+  const [hasRealGitHub, setHasRealGitHub] = useState(false);
   const [result, setResult] = useState<MemoryQueryResult | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -35,6 +56,8 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
     setQuestion(nextQuestion);
     setIsAsking(true);
     setErrorMessage("");
+    const nextSourceScope = effectiveSourceScope(nextQuestion, sourceScope, hasRealGitHub);
+    setSourceScope(nextSourceScope);
     setBanner({
       tone: "info",
       title: "Searching company memory",
@@ -44,7 +67,7 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
       const response = await fetch("/api/memory/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: nextQuestion }),
+        body: JSON.stringify({ question: nextQuestion, sourceScope: nextSourceScope }),
       });
       const data = (await response.json()) as MemoryQueryResult & { error?: string };
       if (response.status === 401) {
@@ -86,6 +109,33 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
     await askMemory(nextQuestion);
   }
 
+  async function loadSourceContext() {
+    try {
+      const response = await fetch("/api/sources", { cache: "no-store" });
+      const data = (await response.json()) as {
+        connections?: SourceConnectionView[];
+      };
+      const githubConnection = data.connections?.find(
+        (connection) => connection.sourceType === "GITHUB",
+      );
+      const repository = firstRepository(githubConnection);
+      const isReal =
+        githubConnection?.integrationMode === "real" ||
+        githubConnection?.integrationMode === "real-ready";
+      setConnectedRepo(repository);
+      setHasRealGitHub(Boolean(isReal && githubConnection?.artifactCount));
+      if (isReal && githubConnection?.artifactCount) {
+        setSourceScope("current_repo");
+      }
+    } catch {
+      setConnectedRepo("");
+    }
+  }
+
+  useEffect(() => {
+    void loadSourceContext();
+  }, []);
+
   return (
     <section className="ask-layout">
       <div className="panel ask-command-panel">
@@ -97,6 +147,18 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
           onChange={setQuestion}
           placeholder="Ask what changed, what is blocked, or what needs attention."
         />
+        <label className="field-label">
+          Source
+          <select
+            value={sourceScope}
+            onChange={(event) => setSourceScope(event.target.value as QuerySourceScope)}
+          >
+            <option value="all">All sources</option>
+            <option value="current_repo">Current repo</option>
+            <option value="real_github">Real GitHub</option>
+            {demoEnabled && !hideDemoData ? <option value="demo">Demo data</option> : null}
+          </select>
+        </label>
         <div className="action-bar">
           <button className="primary-button" onClick={() => void askMemory()} disabled={isAsking}>
             Ask SignalNerve
@@ -112,7 +174,7 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
           ) : null}
         </div>
         <div className="example-list">
-          {exampleQuestions.map((example) => (
+          {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions].map((example) => (
             <button
               className="text-button"
               key={example}
@@ -128,7 +190,11 @@ export function AskCompanyMemory({ demoEnabled = true }: { demoEnabled?: boolean
       <div className="panel">
         <div className="row-between">
           <h2>Answer</h2>
-          {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
+          <div className="button-row">
+            {result?.sourceScopeLabel ? <EvidenceChip label={result.sourceScopeLabel} /> : null}
+            {connectedRepo ? <EvidenceChip label={connectedRepo} /> : null}
+            {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
+          </div>
         </div>
         {banner ? (
           <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
@@ -213,6 +279,34 @@ function friendlyEvidence(confidence: MemoryQueryResult["confidence"]) {
   }
 
   return "Needs review";
+}
+
+function effectiveSourceScope(
+  question: string,
+  sourceScope: QuerySourceScope,
+  hasRealGitHub: boolean,
+): QuerySourceScope {
+  if (sourceScope !== "all" || !hasRealGitHub) {
+    return sourceScope;
+  }
+
+  return isRepoQuestion(question) ? "current_repo" : sourceScope;
+}
+
+function isRepoQuestion(question: string) {
+  const normalized = question.toLowerCase();
+  return /\b(repo|repository|github|issue|issues|pr|prs|pull request|pull requests|code|stale|owner)\b/.test(
+    normalized,
+  );
+}
+
+function firstRepository(connection?: SourceConnectionView) {
+  const repositories = connection?.metadata.repositories;
+  if (Array.isArray(repositories)) {
+    return repositories.find((item): item is string => typeof item === "string") ?? "";
+  }
+
+  return "";
 }
 
 function RelatedList({ title, children }: { title: string; children: ReactNode }) {

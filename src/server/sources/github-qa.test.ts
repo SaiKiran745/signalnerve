@@ -55,6 +55,7 @@ describe("GitHub real workspace QA", () => {
         url: "https://github.com/acme/app/issues/42",
         kind: "ISSUE",
         metadata: {
+          dataMode: "real",
           labels: ["bug"],
           assignees: [],
           commentsIncluded: true,
@@ -104,12 +105,16 @@ describe("GitHub real workspace QA", () => {
     const summary = await getGitHubQASummary(user);
 
     expect(summary.artifactCount).toBe(1);
+    expect(summary.realArtifactCount).toBe(1);
+    expect(summary.demoArtifactCount).toBe(0);
     expect(summary.chunkCount).toBe(1);
     expect(summary.embeddingCount).toBe(1);
+    expect(summary.askCanUseRealGitHub).toBe(true);
     expect(summary.sourceCoverage.commentsIncluded).toBe(1);
     expect(summary.missingFields.assignees).toBe(1);
     expect(summary.topLabels[0]).toEqual({ label: "bug", count: 1 });
     expect(summary.graphExtraction.hasRun).toBe(false);
     expect(summary.realDataIntelligence.alertCount).toBe(0);
+    expect(summary.sampleRealArtifacts[0]?.title).toBe("Export timeout");
   });
 });

@@ -40,9 +40,11 @@ const normalPageFiles = [
 describe("premium production UX", () => {
   it("renders a clean public landing page without internal status labels", () => {
     const page = read("src/app/page.tsx");
+    const premiumUi = read("src/components/premium-ui.tsx");
 
     expect(page).toContain("SignalNerve is the operating intelligence layer for AI-native teams.");
-    expect(page).toContain("Log in");
+    expect(page).toContain("PublicNav");
+    expect(premiumUi).toContain("Log in");
     expect(page).toContain("Request access");
     expect(page).toContain("Capture activity");
     expect(page).toContain("What it can do");
@@ -103,6 +105,17 @@ describe("premium production UX", () => {
     expect(read("src/components/sources-control-panel.tsx")).toContain("Connect your first source");
     expect(read("src/components/sources-control-panel.tsx")).toContain("Security details");
     expect(read("src/components/ask-company-memory.tsx")).toContain("What changed this week?");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("Current repo");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("Real GitHub");
+  });
+
+  it("shows real GitHub QA readiness labels", () => {
+    const qa = read("src/app/qa/page.tsx");
+
+    expect(qa).toContain("Real GitHub artifacts");
+    expect(qa).toContain("Demo GitHub artifacts");
+    expect(qa).toContain("Ask can use real GitHub");
+    expect(qa).toContain("Sample real GitHub artifacts");
   });
 
   it("keeps trust page concise and avoids compliance overclaiming", () => {
@@ -119,6 +132,7 @@ describe("premium production UX", () => {
     expect(env).toContain("ENABLE_DEVELOPER_STATUS");
     expect(env).toContain("ENABLE_PUBLIC_LANDING");
     expect(env).toContain("ENABLE_MOCK_ACTIONS");
+    expect(env).toContain("HIDE_DEMO_DATA_FROM_ASK");
   });
 
   it("keeps the primary layout mobile-friendly", () => {
