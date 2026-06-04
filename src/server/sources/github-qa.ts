@@ -17,6 +17,12 @@ export type GitHubQASummary = {
   embeddingCount: number;
   connectedRepository?: string;
   askCanUseRealGitHub: boolean;
+  repoOverviewArtifactCount: number;
+  readmeIngested: boolean;
+  fileTreeIngested: boolean;
+  packageJsonIngested: boolean;
+  appSourceSummaryCount: number;
+  repoOverviewAnswerable: boolean;
   sourceCoverage: {
     issues: number;
     pullRequests: number;
@@ -57,6 +63,21 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
   const githubArtifacts = artifacts.filter((artifact) => artifact.sourceType === "GITHUB");
   const realGithubArtifacts = githubArtifacts.filter(isRealGitHubArtifact);
   const demoGithubArtifacts = githubArtifacts.filter((artifact) => !isRealGitHubArtifact(artifact));
+  const repoOverviewArtifacts = realGithubArtifacts.filter(isRepoOverviewArtifact);
+  const readmeIngested = repoOverviewArtifacts.some(
+    (artifact) => artifact.metadata.artifactKind === "repository_readme",
+  );
+  const fileTreeIngested = repoOverviewArtifacts.some(
+    (artifact) => artifact.metadata.artifactKind === "repository_file_tree",
+  );
+  const packageJsonIngested = repoOverviewArtifacts.some(
+    (artifact) => artifact.metadata.artifactKind === "repository_package",
+  );
+  const appSourceSummaryCount = repoOverviewArtifacts.filter((artifact) =>
+    ["repository_route", "repository_source_summary"].includes(
+      String(artifact.metadata.artifactKind ?? ""),
+    ),
+  ).length;
   const githubArtifactIds = new Set(githubArtifacts.map((artifact) => artifact.id));
   const githubChunks = chunks.filter((chunk) => githubArtifactIds.has(chunk.artifactId));
   const githubChunkIds = new Set(githubChunks.map((chunk) => chunk.id));
@@ -82,6 +103,16 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
       realGithubArtifacts.length > 0 &&
       githubChunks.some((chunk) =>
         realGithubArtifacts.some((artifact) => artifact.id === chunk.artifactId),
+      ),
+    repoOverviewArtifactCount: repoOverviewArtifacts.length,
+    readmeIngested,
+    fileTreeIngested,
+    packageJsonIngested,
+    appSourceSummaryCount,
+    repoOverviewAnswerable:
+      repoOverviewArtifacts.length > 0 &&
+      githubChunks.some((chunk) =>
+        repoOverviewArtifacts.some((artifact) => artifact.id === chunk.artifactId),
       ),
     sourceCoverage: {
       issues: githubArtifacts.filter((artifact) => artifact.kind === "ISSUE").length,
@@ -139,6 +170,17 @@ function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
   );
 }
 
+function isRepoOverviewArtifact(artifact: SourceArtifact): boolean {
+  return [
+    "repository_readme",
+    "repository_file_tree",
+    "repository_package",
+    "repository_config",
+    "repository_route",
+    "repository_source_summary",
+  ].includes(String(artifact.metadata.artifactKind ?? ""));
+}
+
 function firstString(value: unknown): string | undefined {
   if (Array.isArray(value)) {
     return value.find((item): item is string => typeof item === "string" && item.length > 0);
@@ -162,10 +204,16 @@ function missingFields(artifacts: SourceArtifact[]): Record<string, number> {
     if (!artifact.body) fields.body += 1;
     if (!artifact.author) fields.author += 1;
     if (!artifact.url) fields.url += 1;
-    if (!Array.isArray(artifact.metadata.labels) || artifact.metadata.labels.length === 0) {
+    if (
+      ["ISSUE", "PULL_REQUEST"].includes(artifact.kind) &&
+      (!Array.isArray(artifact.metadata.labels) || artifact.metadata.labels.length === 0)
+    ) {
       fields.labels += 1;
     }
-    if (!Array.isArray(artifact.metadata.assignees) || artifact.metadata.assignees.length === 0) {
+    if (
+      ["ISSUE", "PULL_REQUEST"].includes(artifact.kind) &&
+      (!Array.isArray(artifact.metadata.assignees) || artifact.metadata.assignees.length === 0)
+    ) {
       fields.assignees += 1;
     }
   }

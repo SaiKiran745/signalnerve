@@ -51,6 +51,121 @@ describe("GitHub real-ready adapter", () => {
     expect(artifact.permissions.visibility).toBe("organization");
   });
 
+  it("ingests README, package.json, file tree, routes, and source summaries", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+
+        if (url.endsWith("/repos/acme/app")) {
+          return jsonResponse({
+            full_name: "acme/app",
+            private: false,
+            visibility: "public",
+            default_branch: "main",
+          });
+        }
+
+        if (url.includes("/git/trees/main")) {
+          return jsonResponse({
+            tree: [
+              { path: "README.md", type: "blob", size: 200 },
+              { path: "package.json", type: "blob", size: 300 },
+              { path: "src/app/page.tsx", type: "blob", size: 500 },
+              { path: "src/app/api/health/route.ts", type: "blob", size: 500 },
+              { path: "src/server/memory/query-service.ts", type: "blob", size: 500 },
+              { path: ".env", type: "blob", size: 80 },
+              { path: "public/logo.png", type: "blob", size: 900 },
+              { path: "node_modules/react/index.js", type: "blob", size: 100 },
+            ],
+          });
+        }
+
+        if (url.includes("/contents/README.md")) {
+          return jsonResponse({
+            type: "file",
+            path: "README.md",
+            encoding: "base64",
+            size: 200,
+            html_url: "https://github.com/acme/app/blob/main/README.md",
+            content: Buffer.from(
+              "SignalNerve turns company work into operating intelligence.",
+            ).toString("base64"),
+          });
+        }
+
+        if (url.includes("/contents/package.json")) {
+          return jsonResponse({
+            type: "file",
+            path: "package.json",
+            encoding: "base64",
+            size: 300,
+            html_url: "https://github.com/acme/app/blob/main/package.json",
+            content: Buffer.from(
+              JSON.stringify({
+                name: "signalnerve",
+                scripts: { build: "next build" },
+                dependencies: { next: "15.5.18", react: "19.0.0" },
+              }),
+            ).toString("base64"),
+          });
+        }
+
+        if (url.includes("/repos/acme/app/issues")) {
+          return jsonResponse([]);
+        }
+
+        return new Response("missing", { status: 404 });
+      }),
+    );
+
+    const adapter = new GitHubIntegrationAdapter();
+    const result = await adapter.sync({
+      id: "connection_github",
+      organizationId: "org_1",
+      sourceType: "GITHUB",
+      displayName: "GitHub",
+      config: {
+        token: "test-token",
+        repositories: ["acme/app"],
+        syncScope: {
+          includeIssues: false,
+          includePullRequests: false,
+          includeReadme: true,
+          includeFileTree: true,
+          includeKeyFiles: true,
+          includeAppSourceSummaries: true,
+        },
+      },
+    });
+
+    expect(
+      result.artifacts.some((artifact) => artifact.metadata.artifactKind === "repository_readme"),
+    ).toBe(true);
+    expect(
+      result.artifacts.some((artifact) => artifact.metadata.artifactKind === "repository_package"),
+    ).toBe(true);
+    expect(
+      result.artifacts.some(
+        (artifact) => artifact.metadata.artifactKind === "repository_file_tree",
+      ),
+    ).toBe(true);
+    expect(
+      result.artifacts.some((artifact) => artifact.metadata.artifactKind === "repository_route"),
+    ).toBe(true);
+    expect(
+      result.artifacts.some(
+        (artifact) => artifact.metadata.artifactKind === "repository_source_summary",
+      ),
+    ).toBe(true);
+    const fileTree = result.artifacts.find(
+      (artifact) => artifact.metadata.artifactKind === "repository_file_tree",
+    );
+    expect(fileTree?.body).not.toContain(".env");
+    expect(fileTree?.body).not.toContain("node_modules");
+    expect(fileTree?.body).not.toContain("logo.png");
+  });
+
   it("handles empty bodies, deleted users, and duplicate-stable IDs", async () => {
     const adapter = new GitHubIntegrationAdapter();
     const connection = {
@@ -151,3 +266,10 @@ describe("GitHub real-ready adapter", () => {
     expect(notFound.message).toContain("Repository not found or token does not have access");
   });
 });
+
+function jsonResponse(value: unknown): Response {
+  return new Response(JSON.stringify(value), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}

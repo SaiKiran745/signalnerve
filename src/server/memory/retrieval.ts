@@ -57,15 +57,17 @@ export async function retrieveRelevantEvidence(params: {
       const sourceScore = sourceTypeBoost(artifact.sourceType, params.question);
       const realGitHubScore = realGitHubBoost(artifact, retrievalPlan);
       const artifactIntentScore = artifactIntentBoost(artifact, params.question);
+      const repositoryContentScore = repositoryContentBoost(artifact, params.question);
       const graphScore = graphArtifactIds.has(artifact.id) ? 1 : 0;
       const confidenceScore = confidenceBoost(artifact.confidence);
       const rawScore =
         semanticScore * 0.35 +
-        keywordScore * 0.25 +
+        keywordScore * 0.2 +
         recencyScore * 0.07 +
         sourceScore * 0.08 +
         realGitHubScore * 0.12 +
         artifactIntentScore * 0.1 +
+        repositoryContentScore * 0.1 +
         graphScore * 0.05 +
         confidenceScore * 0.05;
       const score =
@@ -318,6 +320,52 @@ function artifactIntentBoost(artifact: SourceArtifact, question: string): number
 
   if (isIssueQuestion) {
     return isIssueArtifact && !isPullRequestArtifact ? 1 : 0;
+  }
+
+  return 0;
+}
+
+function repositoryContentBoost(artifact: SourceArtifact, question: string): number {
+  const normalizedQuestion = question.toLowerCase();
+  const artifactKind = String(artifact.metadata.artifactKind ?? "");
+  const isRepoOverviewQuestion =
+    /\b(what does this repo contain|what does this repository contain|repo contain|repository contain|what is in this repo|what is in this repository)\b/.test(
+      normalizedQuestion,
+    );
+  const isAppOverviewQuestion = /\b(what does this app do|what does this project do)\b/.test(
+    normalizedQuestion,
+  );
+  const isRouteQuestion = /\b(route|routes|pages|endpoints)\b/.test(normalizedQuestion);
+  const isRecentChangeQuestion = /\b(changed recently|recent changes|what changed)\b/.test(
+    normalizedQuestion,
+  );
+
+  if (isRepoOverviewQuestion) {
+    return [
+      "repository_readme",
+      "repository_file_tree",
+      "repository_package",
+      "repository_route",
+      "repository_source_summary",
+    ].includes(artifactKind)
+      ? 1
+      : 0;
+  }
+
+  if (isAppOverviewQuestion) {
+    return ["repository_readme", "repository_package"].includes(artifactKind) ? 1 : 0;
+  }
+
+  if (isRouteQuestion) {
+    return artifactKind === "repository_route" ? 1 : 0;
+  }
+
+  if (isRecentChangeQuestion) {
+    return artifact.kind === "PULL_REQUEST" ||
+      artifact.kind === "ISSUE" ||
+      artifact.kind === "COMMIT"
+      ? 1
+      : 0;
   }
 
   return 0;

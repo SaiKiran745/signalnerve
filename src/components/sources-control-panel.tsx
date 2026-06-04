@@ -24,6 +24,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   const [includeIssues, setIncludeIssues] = useState(true);
   const [includePullRequests, setIncludePullRequests] = useState(true);
   const [includeComments, setIncludeComments] = useState(false);
+  const [includeReadme, setIncludeReadme] = useState(true);
+  const [includeFileTree, setIncludeFileTree] = useState(true);
+  const [includeKeyFiles, setIncludeKeyFiles] = useState(true);
+  const [includeAppSourceSummaries, setIncludeAppSourceSummaries] = useState(true);
   const [includeClosed, setIncludeClosed] = useState(false);
   const [githubDateFrom, setGithubDateFrom] = useState("");
   const [githubDateTo, setGithubDateTo] = useState("");
@@ -111,6 +115,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           includeIssues,
           includePullRequests,
           includeComments,
+          includeReadme,
+          includeFileTree,
+          includeKeyFiles,
+          includeAppSourceSummaries,
           includeClosed,
           dateFrom: githubDateFrom,
           dateTo: githubDateTo,
@@ -212,6 +220,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           includeIssues={includeIssues}
           includePullRequests={includePullRequests}
           includeComments={includeComments}
+          includeReadme={includeReadme}
+          includeFileTree={includeFileTree}
+          includeKeyFiles={includeKeyFiles}
+          includeAppSourceSummaries={includeAppSourceSummaries}
           includeClosed={includeClosed}
           dateFrom={githubDateFrom}
           dateTo={githubDateTo}
@@ -221,6 +233,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           onIncludeIssuesChange={setIncludeIssues}
           onIncludePullRequestsChange={setIncludePullRequests}
           onIncludeCommentsChange={setIncludeComments}
+          onIncludeReadmeChange={setIncludeReadme}
+          onIncludeFileTreeChange={setIncludeFileTree}
+          onIncludeKeyFilesChange={setIncludeKeyFiles}
+          onIncludeAppSourceSummariesChange={setIncludeAppSourceSummaries}
           onIncludeClosedChange={setIncludeClosed}
           onDateFromChange={setGithubDateFrom}
           onDateToChange={setGithubDateTo}
@@ -309,6 +325,10 @@ function GitHubCard({
   includeIssues,
   includePullRequests,
   includeComments,
+  includeReadme,
+  includeFileTree,
+  includeKeyFiles,
+  includeAppSourceSummaries,
   includeClosed,
   dateFrom,
   dateTo,
@@ -318,6 +338,10 @@ function GitHubCard({
   onIncludeIssuesChange,
   onIncludePullRequestsChange,
   onIncludeCommentsChange,
+  onIncludeReadmeChange,
+  onIncludeFileTreeChange,
+  onIncludeKeyFilesChange,
+  onIncludeAppSourceSummariesChange,
   onIncludeClosedChange,
   onDateFromChange,
   onDateToChange,
@@ -333,6 +357,10 @@ function GitHubCard({
   includeIssues: boolean;
   includePullRequests: boolean;
   includeComments: boolean;
+  includeReadme: boolean;
+  includeFileTree: boolean;
+  includeKeyFiles: boolean;
+  includeAppSourceSummaries: boolean;
   includeClosed: boolean;
   dateFrom: string;
   dateTo: string;
@@ -342,6 +370,10 @@ function GitHubCard({
   onIncludeIssuesChange: (value: boolean) => void;
   onIncludePullRequestsChange: (value: boolean) => void;
   onIncludeCommentsChange: (value: boolean) => void;
+  onIncludeReadmeChange: (value: boolean) => void;
+  onIncludeFileTreeChange: (value: boolean) => void;
+  onIncludeKeyFilesChange: (value: boolean) => void;
+  onIncludeAppSourceSummariesChange: (value: boolean) => void;
   onIncludeClosedChange: (value: boolean) => void;
   onDateFromChange: (value: string) => void;
   onDateToChange: (value: string) => void;
@@ -435,6 +467,38 @@ function GitHubCard({
               onChange={(event) => onIncludeCommentsChange(event.target.checked)}
             />
             Comments
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeReadme}
+              onChange={(event) => onIncludeReadmeChange(event.target.checked)}
+            />
+            README
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeFileTree}
+              onChange={(event) => onIncludeFileTreeChange(event.target.checked)}
+            />
+            File tree
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeKeyFiles}
+              onChange={(event) => onIncludeKeyFilesChange(event.target.checked)}
+            />
+            Key project files
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeAppSourceSummaries}
+              onChange={(event) => onIncludeAppSourceSummariesChange(event.target.checked)}
+            />
+            App/source summaries
           </label>
           <label>
             <input

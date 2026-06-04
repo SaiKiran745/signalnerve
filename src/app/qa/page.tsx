@@ -20,6 +20,7 @@ export default async function QAPage() {
 
       <div className="dashboard-grid">
         <Metric label="Real GitHub artifacts" value={summary.realArtifactCount} />
+        <Metric label="Repo overview artifacts" value={summary.repoOverviewArtifactCount} />
         <Metric label="Demo GitHub artifacts" value={summary.demoArtifactCount} />
         <Metric label="Chunks" value={summary.chunkCount} />
         <Metric label="Embeddings" value={summary.embeddingCount} />
@@ -34,6 +35,10 @@ export default async function QAPage() {
             value={summary.lastSyncedAt ? new Date(summary.lastSyncedAt).toLocaleString() : "Never"}
           />
           <Row label="Ask can use real GitHub" value={summary.askCanUseRealGitHub ? "yes" : "no"} />
+          <Row
+            label="Repo overview answerable"
+            value={summary.repoOverviewAnswerable ? "yes" : "no"}
+          />
           <Row label="Duplicate artifacts" value={summary.duplicateCount} />
         </dl>
       </article>
@@ -65,6 +70,10 @@ export default async function QAPage() {
             <Row label="Issues" value={summary.sourceCoverage.issues} />
             <Row label="Pull requests" value={summary.sourceCoverage.pullRequests} />
             <Row label="With comments" value={summary.sourceCoverage.commentsIncluded} />
+            <Row label="README ingested" value={summary.readmeIngested ? "yes" : "no"} />
+            <Row label="File tree ingested" value={summary.fileTreeIngested ? "yes" : "no"} />
+            <Row label="package.json ingested" value={summary.packageJsonIngested ? "yes" : "no"} />
+            <Row label="App/source summaries" value={summary.appSourceSummaryCount} />
             <Row
               label="Last sync"
               value={

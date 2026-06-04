@@ -86,21 +86,35 @@ export async function answerCompanyMemoryQuestion(params: {
     evidence,
     confidence,
   });
+  const preciseMissingEvidence = missingRealGitHubEvidenceMessage(
+    params.question,
+    artifacts,
+    evidence.length,
+    requestedSourceScope,
+  );
+  const finalAnswer = preciseMissingEvidence
+    ? {
+        ...answer,
+        answer: preciseMissingEvidence,
+        confidence: "insufficient" as const,
+        evidenceLabel: "Repo content evidence missing",
+      }
+    : answer;
 
   await recordAuditEvent(params.user, {
     action: "QUERY_ANSWERED",
     subjectType: "QueryResult",
     metadata: {
-      provider: answer.provider,
-      model: answer.model,
-      citationCount: answer.citations.length,
-      confidence: answer.confidence,
+      provider: finalAnswer.provider,
+      model: finalAnswer.model,
+      citationCount: finalAnswer.citations.length,
+      confidence: finalAnswer.confidence,
       evidenceCount: evidence.length,
     },
   });
 
   const result = {
-    ...answer,
+    ...finalAnswer,
     question: params.question,
     retrievedEvidence: evidence,
     sourceScope: requestedSourceScope,
@@ -126,4 +140,46 @@ function sourceScopeLabel(sourceScope: QuerySourceScope, forcedRealGitHub: boole
   };
 
   return labels[sourceScope];
+}
+
+function missingRealGitHubEvidenceMessage(
+  question: string,
+  artifacts: Awaited<ReturnType<typeof listArtifactsForUser>>,
+  evidenceCount: number,
+  sourceScope: QuerySourceScope,
+): string | undefined {
+  if (evidenceCount > 0 || !["current_repo", "real_github", "all"].includes(sourceScope)) {
+    return undefined;
+  }
+
+  const normalizedQuestion = question.toLowerCase();
+  const asksForRepoOverview =
+    /\b(repo|repository|app|project|routes|route|source|files|contain|contains)\b/.test(
+      normalizedQuestion,
+    );
+
+  if (!asksForRepoOverview) {
+    return undefined;
+  }
+
+  const realGithubArtifacts = artifacts.filter(
+    (artifact) =>
+      artifact.sourceType === "GITHUB" &&
+      (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real"),
+  );
+  const hasRepoContent = realGithubArtifacts.some((artifact) =>
+    [
+      "repository_readme",
+      "repository_file_tree",
+      "repository_package",
+      "repository_route",
+      "repository_source_summary",
+    ].includes(String(artifact.metadata.artifactKind ?? "")),
+  );
+
+  if (realGithubArtifacts.length > 0 && !hasRepoContent) {
+    return "GitHub is connected, but I do not have README/file tree/source artifacts yet. Enable repo content sync or resync GitHub.";
+  }
+
+  return undefined;
 }

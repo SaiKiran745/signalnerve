@@ -13,6 +13,10 @@ export type GitHubSetupInput = {
   includeIssues?: boolean;
   includePullRequests?: boolean;
   includeComments?: boolean;
+  includeReadme?: boolean;
+  includeFileTree?: boolean;
+  includeKeyFiles?: boolean;
+  includeAppSourceSummaries?: boolean;
   includeClosed?: boolean;
   dateFrom?: string;
   dateTo?: string;
@@ -35,6 +39,10 @@ export async function setupGitHubSource(user: AuthenticatedUser, input: GitHubSe
     includeIssues: input.includeIssues ?? true,
     includePullRequests: input.includePullRequests ?? true,
     includeComments: input.includeComments ?? false,
+    includeReadme: input.includeReadme ?? true,
+    includeFileTree: input.includeFileTree ?? true,
+    includeKeyFiles: input.includeKeyFiles ?? true,
+    includeAppSourceSummaries: input.includeAppSourceSummaries ?? true,
     includeClosed: input.includeClosed ?? false,
     dateFrom: input.dateFrom ?? "",
     dateTo: input.dateTo ?? "",

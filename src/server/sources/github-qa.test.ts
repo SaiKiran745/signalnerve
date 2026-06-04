@@ -69,6 +69,87 @@ describe("GitHub real workspace QA", () => {
         ingestionStatus: "ingested",
         confidence: "high",
       },
+      {
+        id: "artifact_github_readme",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_github",
+        sourceType: "GITHUB",
+        externalId: "acme/app:repository_readme:README.md",
+        title: "README for acme/app",
+        body: "Repository README for acme/app.",
+        author: "github",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://github.com/acme/app/blob/main/README.md",
+        kind: "DOCUMENT",
+        metadata: {
+          dataMode: "real",
+          artifactKind: "repository_readme",
+          repository: "acme/app",
+          integrationMode: "real",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
+      {
+        id: "artifact_github_tree",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_github",
+        sourceType: "GITHUB",
+        externalId: "acme/app:repository_file_tree:/",
+        title: "Top-level file tree for acme/app",
+        body: "Repository file tree for acme/app.",
+        author: "github",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://github.com/acme/app/tree/main",
+        kind: "DOCUMENT",
+        metadata: {
+          dataMode: "real",
+          artifactKind: "repository_file_tree",
+          repository: "acme/app",
+          integrationMode: "real",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
+      {
+        id: "artifact_github_package",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_github",
+        sourceType: "GITHUB",
+        externalId: "acme/app:repository_package:package.json",
+        title: "package.json in acme/app",
+        body: "Package name: signalnerve.",
+        author: "github",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://github.com/acme/app/blob/main/package.json",
+        kind: "DOCUMENT",
+        metadata: {
+          dataMode: "real",
+          artifactKind: "repository_package",
+          repository: "acme/app",
+          integrationMode: "real",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
     ]);
     await replaceChunksForArtifacts(
       [
@@ -83,8 +164,19 @@ describe("GitHub real workspace QA", () => {
           endOffset: 35,
           metadata: {},
         },
+        {
+          id: "chunk_readme",
+          organizationId: user.organizationId,
+          artifactId: "artifact_github_readme",
+          sequence: 0,
+          content: "Repository README for acme/app.",
+          tokenCount: 5,
+          startOffset: 0,
+          endOffset: 29,
+          metadata: {},
+        },
       ],
-      ["artifact_github_1"],
+      ["artifact_github_1", "artifact_github_readme"],
     );
     await replaceEmbeddingsForChunks(
       [
@@ -104,12 +196,17 @@ describe("GitHub real workspace QA", () => {
 
     const summary = await getGitHubQASummary(user);
 
-    expect(summary.artifactCount).toBe(1);
-    expect(summary.realArtifactCount).toBe(1);
+    expect(summary.artifactCount).toBe(4);
+    expect(summary.realArtifactCount).toBe(4);
     expect(summary.demoArtifactCount).toBe(0);
-    expect(summary.chunkCount).toBe(1);
+    expect(summary.chunkCount).toBe(2);
     expect(summary.embeddingCount).toBe(1);
     expect(summary.askCanUseRealGitHub).toBe(true);
+    expect(summary.repoOverviewArtifactCount).toBe(3);
+    expect(summary.readmeIngested).toBe(true);
+    expect(summary.fileTreeIngested).toBe(true);
+    expect(summary.packageJsonIngested).toBe(true);
+    expect(summary.repoOverviewAnswerable).toBe(true);
     expect(summary.sourceCoverage.commentsIncluded).toBe(1);
     expect(summary.missingFields.assignees).toBe(1);
     expect(summary.topLabels[0]).toEqual({ label: "bug", count: 1 });

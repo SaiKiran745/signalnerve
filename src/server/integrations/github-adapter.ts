@@ -6,6 +6,10 @@ export type GitHubSyncScope = {
   includeIssues?: boolean;
   includePullRequests?: boolean;
   includeComments?: boolean;
+  includeReadme?: boolean;
+  includeFileTree?: boolean;
+  includeKeyFiles?: boolean;
+  includeAppSourceSummaries?: boolean;
   includeClosed?: boolean;
   dateFrom?: string;
   dateTo?: string;
@@ -48,6 +52,33 @@ type GitHubRepositoryMetadata = {
   openIssuesCount?: number;
 };
 
+type GitHubTreeItem = {
+  path: string;
+  type: "blob" | "tree" | string;
+  size?: number;
+  sha?: string;
+};
+
+type GitHubRepositoryContentArtifact = {
+  artifactType:
+    | "repository_readme"
+    | "repository_file_tree"
+    | "repository_package"
+    | "repository_config"
+    | "repository_route"
+    | "repository_source_summary";
+  repository: string;
+  repositoryMetadata: GitHubRepositoryMetadata;
+  title: string;
+  path: string;
+  body: string;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  metadata?: Record<string, unknown>;
+  author?: string;
+};
+
 export class GitHubIntegrationAdapter implements IntegrationAdapter {
   readonly sourceType = "GITHUB" as const;
 
@@ -74,6 +105,14 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
 
     for (const repository of config.repositories) {
       const repositoryMetadata = await this.fetchRepositoryMetadata(config, repository);
+      artifacts.push(
+        ...(await this.fetchRepositoryContentArtifacts(
+          config,
+          repository,
+          repositoryMetadata,
+          scope,
+        )),
+      );
       const response = await fetch(
         `${baseUrl}/repos/${repository}/issues?state=${scope.includeClosed ? "all" : "open"}&per_page=${scope.maxItems}`,
         { headers: githubHeaders(config.token) },
@@ -103,6 +142,10 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
     rawArtifact: RawSourceArtifact,
     connection: IntegrationConnection,
   ): Promise<SourceArtifact> {
+    if (isRepositoryContentArtifact(rawArtifact)) {
+      return this.normalizeRepositoryContentArtifact(rawArtifact, connection);
+    }
+
     const item = rawArtifact as GitHubIssueOrPullRequest;
     const repository = item.repository ?? parseRepositoryFromUrl(item.html_url);
     const kind: ArtifactKind = item.pull_request ? "PULL_REQUEST" : "ISSUE";
@@ -279,6 +322,253 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
 
     return repositoryMetadataFromResponse(await response.json(), repository);
   }
+
+  private async fetchRepositoryContentArtifacts(
+    config: GitHubConfig,
+    repository: string,
+    repositoryMetadata: GitHubRepositoryMetadata,
+    scope: Required<GitHubSyncScope>,
+  ): Promise<GitHubRepositoryContentArtifact[]> {
+    const artifacts: GitHubRepositoryContentArtifact[] = [];
+    const fetchedAt = new Date().toISOString();
+    const tree = await this.fetchRepositoryTree(config, repository, repositoryMetadata);
+
+    if (scope.includeReadme) {
+      const readme = await this.fetchReadmeArtifact(
+        config,
+        repository,
+        repositoryMetadata,
+        fetchedAt,
+      );
+      if (readme) {
+        artifacts.push(readme);
+      }
+    }
+
+    if (scope.includeFileTree && tree.length > 0) {
+      artifacts.push(buildFileTreeArtifact(repository, repositoryMetadata, tree, fetchedAt));
+    }
+
+    if (scope.includeKeyFiles) {
+      artifacts.push(
+        ...(await this.fetchKeyFileArtifacts(config, repository, repositoryMetadata, fetchedAt)),
+      );
+    }
+
+    if (scope.includeAppSourceSummaries && tree.length > 0) {
+      artifacts.push(
+        ...buildSourceSummaryArtifacts(repository, repositoryMetadata, tree, fetchedAt),
+      );
+    }
+
+    return artifacts;
+  }
+
+  private async fetchReadmeArtifact(
+    config: GitHubConfig,
+    repository: string,
+    repositoryMetadata: GitHubRepositoryMetadata,
+    fetchedAt: string,
+  ): Promise<GitHubRepositoryContentArtifact | undefined> {
+    const file = await this.fetchContentFile(config, repository, "README.md", repositoryMetadata);
+
+    if (!file) {
+      return undefined;
+    }
+
+    return {
+      artifactType: "repository_readme",
+      repository,
+      repositoryMetadata,
+      title: `README for ${repository}`,
+      path: file.path,
+      body: [
+        "Repository README",
+        `Repository: ${repository}`,
+        `Path: ${file.path}`,
+        "",
+        file.content,
+      ].join("\n"),
+      html_url: file.htmlUrl,
+      created_at: fetchedAt,
+      updated_at: fetchedAt,
+      metadata: { size: file.size },
+    };
+  }
+
+  private async fetchKeyFileArtifacts(
+    config: GitHubConfig,
+    repository: string,
+    repositoryMetadata: GitHubRepositoryMetadata,
+    fetchedAt: string,
+  ): Promise<GitHubRepositoryContentArtifact[]> {
+    const artifacts: GitHubRepositoryContentArtifact[] = [];
+    const keyPaths = [
+      "package.json",
+      "next.config.js",
+      "next.config.mjs",
+      "next.config.ts",
+      "prisma/schema.prisma",
+      "tsconfig.json",
+    ];
+
+    for (const path of keyPaths) {
+      const file = await this.fetchContentFile(config, repository, path, repositoryMetadata);
+      if (!file) {
+        continue;
+      }
+
+      artifacts.push({
+        artifactType: path === "package.json" ? "repository_package" : "repository_config",
+        repository,
+        repositoryMetadata,
+        title: `${path} in ${repository}`,
+        path: file.path,
+        body: [
+          `Repository project file`,
+          `Repository: ${repository}`,
+          `Path: ${file.path}`,
+          "",
+          summarizeKeyFile(file.path, file.content),
+        ].join("\n"),
+        html_url: file.htmlUrl,
+        created_at: fetchedAt,
+        updated_at: fetchedAt,
+        metadata: { size: file.size },
+      });
+    }
+
+    return artifacts;
+  }
+
+  private async fetchContentFile(
+    config: GitHubConfig,
+    repository: string,
+    filePath: string,
+    repositoryMetadata: GitHubRepositoryMetadata,
+  ): Promise<{ path: string; content: string; htmlUrl: string; size: number } | undefined> {
+    if (!config.token || !isSafeContentPath(filePath)) {
+      return undefined;
+    }
+
+    const baseUrl = config.apiBaseUrl ?? "https://api.github.com";
+    const response = await fetch(
+      `${baseUrl}/repos/${repository}/contents/${encodeURIComponentPath(filePath)}?ref=${repositoryMetadata.defaultBranch ?? "HEAD"}`,
+      { headers: githubHeaders(config.token) },
+    );
+
+    if (response.status === 404) {
+      return undefined;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        await githubErrorMessage(response, repository, `content fetch for ${filePath}`),
+      );
+    }
+
+    const data = (await response.json()) as {
+      path?: string;
+      content?: string;
+      encoding?: string;
+      html_url?: string;
+      size?: number;
+      type?: string;
+    };
+
+    if (data.type !== "file" || data.encoding !== "base64" || typeof data.content !== "string") {
+      return undefined;
+    }
+
+    const size = Number(data.size ?? 0);
+    if (size > maxContentFileSize() || isBinaryOrUnsafeFile(data.path ?? filePath)) {
+      return undefined;
+    }
+
+    const content = Buffer.from(data.content.replace(/\s/g, ""), "base64").toString("utf8");
+    if (looksBinary(content)) {
+      return undefined;
+    }
+
+    return {
+      path: data.path ?? filePath,
+      content,
+      htmlUrl:
+        data.html_url ??
+        `https://github.com/${repository}/blob/${repositoryMetadata.defaultBranch ?? "main"}/${filePath}`,
+      size,
+    };
+  }
+
+  private async fetchRepositoryTree(
+    config: GitHubConfig,
+    repository: string,
+    repositoryMetadata: GitHubRepositoryMetadata,
+  ): Promise<GitHubTreeItem[]> {
+    if (!config.token) {
+      return [];
+    }
+
+    const baseUrl = config.apiBaseUrl ?? "https://api.github.com";
+    const response = await fetch(
+      `${baseUrl}/repos/${repository}/git/trees/${repositoryMetadata.defaultBranch ?? "HEAD"}?recursive=1`,
+      { headers: githubHeaders(config.token) },
+    );
+
+    if (response.status === 404) {
+      return [];
+    }
+
+    if (!response.ok) {
+      throw new Error(await githubErrorMessage(response, repository, "file tree"));
+    }
+
+    const data = (await response.json()) as { tree?: GitHubTreeItem[] };
+    return (data.tree ?? [])
+      .filter((item) => item.path && isSafeTreePath(item.path))
+      .slice(0, maxTreeItems());
+  }
+
+  private normalizeRepositoryContentArtifact(
+    item: GitHubRepositoryContentArtifact,
+    connection: IntegrationConnection,
+  ): SourceArtifact {
+    const externalId = `${item.repository}:${item.artifactType}:${item.path}`;
+
+    return {
+      id: stableGitHubArtifactId(connection.organizationId, externalId),
+      organizationId: connection.organizationId,
+      sourceConnectionId: connection.id,
+      sourceType: "GITHUB",
+      externalId,
+      title: item.title,
+      body: item.body,
+      author: item.author ?? "github",
+      createdAt: item.created_at,
+      updatedAt: item.updated_at,
+      url: item.html_url,
+      kind: "DOCUMENT",
+      metadata: {
+        dataMode: this.config(connection).token ? "real" : "demo",
+        sourceProvider: "github",
+        artifactKind: item.artifactType,
+        repository: item.repository,
+        repoOwner: item.repository.split("/")[0] ?? "",
+        repoName: item.repository.split("/")[1] ?? "",
+        path: item.path,
+        repositoryMetadata: item.repositoryMetadata,
+        integrationMode: this.config(connection).token ? "real" : "real-ready",
+        ...(item.metadata ?? {}),
+      },
+      permissions: {
+        visibility: "organization",
+        allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+        allowedUserIds: [],
+      },
+      ingestionStatus: "pending",
+      confidence: "high",
+    };
+  }
 }
 
 export function stableGitHubArtifactId(organizationId: string, externalId: string): string {
@@ -307,6 +597,10 @@ function normalizeScope(scope?: GitHubSyncScope): Required<GitHubSyncScope> {
     includeIssues: scope?.includeIssues ?? true,
     includePullRequests: scope?.includePullRequests ?? true,
     includeComments: scope?.includeComments ?? false,
+    includeReadme: scope?.includeReadme ?? true,
+    includeFileTree: scope?.includeFileTree ?? true,
+    includeKeyFiles: scope?.includeKeyFiles ?? true,
+    includeAppSourceSummaries: scope?.includeAppSourceSummaries ?? true,
     includeClosed: scope?.includeClosed ?? false,
     dateFrom: scope?.dateFrom ?? "",
     dateTo: scope?.dateTo ?? "",
@@ -378,4 +672,215 @@ async function githubErrorMessage(
 function extractLinkedReferences(text: string): number[] {
   const matches = Array.from(text.matchAll(/(?:#|issues\/|pull\/)(\d+)/gi));
   return Array.from(new Set(matches.map((match) => Number(match[1])).filter(Boolean)));
+}
+
+function isRepositoryContentArtifact(
+  value: RawSourceArtifact,
+): value is GitHubRepositoryContentArtifact {
+  return (
+    typeof value.artifactType === "string" &&
+    [
+      "repository_readme",
+      "repository_file_tree",
+      "repository_package",
+      "repository_config",
+      "repository_route",
+      "repository_source_summary",
+    ].includes(value.artifactType)
+  );
+}
+
+function buildFileTreeArtifact(
+  repository: string,
+  repositoryMetadata: GitHubRepositoryMetadata,
+  tree: GitHubTreeItem[],
+  fetchedAt: string,
+): GitHubRepositoryContentArtifact {
+  const topLevel = tree
+    .filter((item) => !item.path.includes("/"))
+    .map((item) => `${item.type === "tree" ? "directory" : "file"}: ${item.path}`)
+    .slice(0, 80);
+  const notablePaths = tree
+    .filter((item) => item.type === "blob")
+    .map((item) => item.path)
+    .filter(isImportantOverviewPath)
+    .slice(0, 120);
+
+  return {
+    artifactType: "repository_file_tree",
+    repository,
+    repositoryMetadata,
+    title: `Top-level file tree for ${repository}`,
+    path: "/",
+    body: [
+      "Repository file tree",
+      `Repository: ${repository}`,
+      "",
+      "Top-level entries:",
+      ...topLevel,
+      "",
+      "Important paths:",
+      ...notablePaths,
+    ].join("\n"),
+    html_url: `https://github.com/${repository}/tree/${repositoryMetadata.defaultBranch ?? "main"}`,
+    created_at: fetchedAt,
+    updated_at: fetchedAt,
+    metadata: {
+      topLevelCount: topLevel.length,
+      importantPathCount: notablePaths.length,
+      totalVisiblePathCount: tree.length,
+    },
+  };
+}
+
+function buildSourceSummaryArtifacts(
+  repository: string,
+  repositoryMetadata: GitHubRepositoryMetadata,
+  tree: GitHubTreeItem[],
+  fetchedAt: string,
+): GitHubRepositoryContentArtifact[] {
+  const artifacts: GitHubRepositoryContentArtifact[] = [];
+  const appRoutes = tree
+    .filter((item) => item.type === "blob")
+    .map((item) => item.path)
+    .filter((path) => /^(src\/)?app\/.+\/(page|route)\.(tsx|ts|jsx|js|mdx)$/.test(path))
+    .slice(0, 120);
+  const srcFiles = tree
+    .filter((item) => item.type === "blob")
+    .map((item) => item.path)
+    .filter((path) => path.startsWith("src/"))
+    .filter(isImportantOverviewPath)
+    .slice(0, 160);
+
+  if (appRoutes.length > 0) {
+    artifacts.push({
+      artifactType: "repository_route",
+      repository,
+      repositoryMetadata,
+      title: `App routes in ${repository}`,
+      path: "src/app",
+      body: [
+        "Application routes discovered from repository file paths",
+        `Repository: ${repository}`,
+        "",
+        ...appRoutes.map((path) => `Route file: ${path}`),
+      ].join("\n"),
+      html_url: `https://github.com/${repository}/tree/${repositoryMetadata.defaultBranch ?? "main"}/src/app`,
+      created_at: fetchedAt,
+      updated_at: fetchedAt,
+      metadata: { routeCount: appRoutes.length },
+    });
+  }
+
+  if (srcFiles.length > 0) {
+    artifacts.push({
+      artifactType: "repository_source_summary",
+      repository,
+      repositoryMetadata,
+      title: `Source directory summary for ${repository}`,
+      path: "src",
+      body: [
+        "Source directory summary",
+        `Repository: ${repository}`,
+        "",
+        ...srcFiles.map((path) => `Source file: ${path}`),
+      ].join("\n"),
+      html_url: `https://github.com/${repository}/tree/${repositoryMetadata.defaultBranch ?? "main"}/src`,
+      created_at: fetchedAt,
+      updated_at: fetchedAt,
+      metadata: { sourcePathCount: srcFiles.length },
+    });
+  }
+
+  return artifacts;
+}
+
+function summarizeKeyFile(filePath: string, content: string): string {
+  if (filePath === "package.json") {
+    try {
+      const packageJson = JSON.parse(content) as {
+        name?: string;
+        version?: string;
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+        scripts?: Record<string, string>;
+      };
+      const dependencies = Object.keys(packageJson.dependencies ?? {}).slice(0, 30);
+      const devDependencies = Object.keys(packageJson.devDependencies ?? {}).slice(0, 30);
+      const scripts = Object.entries(packageJson.scripts ?? {})
+        .slice(0, 20)
+        .map(([name, command]) => `${name}: ${command}`);
+
+      return [
+        `Package name: ${packageJson.name ?? "unknown"}`,
+        packageJson.version ? `Version: ${packageJson.version}` : "",
+        dependencies.length
+          ? `Dependencies: ${dependencies.join(", ")}`
+          : "Dependencies: none listed",
+        devDependencies.length
+          ? `Development dependencies: ${devDependencies.join(", ")}`
+          : "Development dependencies: none listed",
+        scripts.length ? `Scripts:\n${scripts.join("\n")}` : "Scripts: none listed",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    } catch {
+      return content.slice(0, maxContentFileSize());
+    }
+  }
+
+  return content.slice(0, maxContentFileSize());
+}
+
+function isImportantOverviewPath(path: string): boolean {
+  return (
+    /^(src\/|app\/|pages\/|prisma\/|components\/|server\/|lib\/|api\/)/.test(path) ||
+    /(^|\/)(package\.json|next\.config\.(js|mjs|ts)|tsconfig\.json|schema\.prisma|README\.md)$/i.test(
+      path,
+    )
+  );
+}
+
+function isSafeTreePath(path: string): boolean {
+  return !isExcludedPath(path) && !isBinaryOrUnsafeFile(path);
+}
+
+function isSafeContentPath(path: string): boolean {
+  return !isExcludedPath(path) && !isBinaryOrUnsafeFile(path);
+}
+
+function isExcludedPath(path: string): boolean {
+  const normalized = path.toLowerCase();
+  return (
+    normalized.includes("node_modules/") ||
+    normalized.includes(".next/") ||
+    normalized.includes("dist/") ||
+    normalized.includes("build/") ||
+    normalized.includes("coverage/") ||
+    normalized.includes(".git/") ||
+    /(^|\/)\.env($|\.|\/)/.test(normalized)
+  );
+}
+
+function isBinaryOrUnsafeFile(path: string): boolean {
+  const normalized = path.toLowerCase();
+  return /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tar|tgz|woff2?|ttf|eot|mp4|mov|mp3|wav|bin)$/i.test(
+    normalized,
+  );
+}
+
+function looksBinary(content: string): boolean {
+  return content.includes("\u0000");
+}
+
+function encodeURIComponentPath(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+function maxTreeItems(): number {
+  return Math.max(50, Math.min(Number(process.env.GITHUB_TREE_MAX_ITEMS ?? 600), 1_500));
+}
+
+function maxContentFileSize(): number {
+  return Math.max(1_000, Math.min(Number(process.env.GITHUB_MAX_FILE_BYTES ?? 32_000), 96_000));
 }
