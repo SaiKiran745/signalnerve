@@ -10,15 +10,39 @@ const syncRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const body = syncRequestSchema.parse(await request.json().catch(() => ({})));
+  const parsed = syncRequestSchema.safeParse(await request.json().catch(() => ({})));
+  if (!parsed.success) {
+    return NextResponse.json({ ok: false, error: "Invalid source sync request." }, { status: 400 });
+  }
+  const body = parsed.data;
   return withApiSession(request, async (user) => {
-    const summaries = body.sourceType
-      ? [await syncSource({ user, sourceType: body.sourceType })]
-      : await syncAllSources(user);
+    try {
+      const summaries = body.sourceType
+        ? [await syncSource({ user, sourceType: body.sourceType })]
+        : await syncAllSources(user);
 
-    return NextResponse.json({
-      ok: true,
-      summaries,
-    });
+      return NextResponse.json({
+        ok: true,
+        summaries,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: error instanceof Error ? safeSourceError(error.message) : "Source sync failed.",
+        },
+        { status: 500 },
+      );
+    }
   });
+}
+
+function safeSourceError(message: string) {
+  if (message.includes("Repository not found")) {
+    return "Repository not found or token does not have access.";
+  }
+  if (message.includes("lacks read access") || message.includes("403")) {
+    return "Your token may not include this repository or required read permissions.";
+  }
+  return "Source sync failed. Please check the connection and try again.";
 }

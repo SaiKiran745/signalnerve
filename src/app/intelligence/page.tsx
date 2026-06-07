@@ -5,7 +5,13 @@ import {
   listOperatingReports,
   listRiskScores,
 } from "@/server/intelligence/service";
-import { EmptyState, EvidenceChip, RiskBadge } from "@/components/premium-ui";
+import {
+  EmptyState,
+  EvidenceChip,
+  PageContent,
+  PageHeader,
+  RiskBadge,
+} from "@/components/premium-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +25,12 @@ export default async function IntelligencePage() {
   const latestReport = reports[0];
 
   return (
-    <section className="stack">
-      <header className="page-header">
-        <span className="eyebrow">Intelligence</span>
-        <h1>Risks, alerts, and weekly operating context</h1>
-        <p>SignalNerve turns source evidence into the operating issues that need attention.</p>
-      </header>
+    <PageContent>
+      <PageHeader
+        eyebrow="Intelligence"
+        title="Review risks, alerts, and weekly intelligence."
+        description="The operating issues that need attention, backed by source evidence."
+      />
 
       <div className="dashboard-grid">
         <article className="panel metric-card">
@@ -108,7 +114,7 @@ export default async function IntelligencePage() {
           <Pattern title="Promises without follow-up" body="Keep customer commitments traceable." />
         </div>
       </article>
-    </section>
+    </PageContent>
   );
 }
 

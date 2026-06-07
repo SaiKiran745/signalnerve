@@ -35,8 +35,21 @@ export async function POST(request: Request) {
 
   const body = parsed.data;
   return withApiSession(request, async (user) => {
-    const result = await setupGitHubSource(user, body);
-    return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+    try {
+      const result = await setupGitHubSource(user, body);
+      return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            error instanceof Error
+              ? safeGitHubSetupError(error.message)
+              : "GitHub connection failed.",
+        },
+        { status: 500 },
+      );
+    }
   });
 }
 
@@ -44,4 +57,16 @@ export async function DELETE(request: Request) {
   return withApiSession(request, async (user) =>
     NextResponse.json(await disconnectGitHubSource(user)),
   );
+}
+
+function safeGitHubSetupError(message: string) {
+  if (message.includes("Repository not found")) {
+    return "Repository not found or token does not have access.";
+  }
+
+  if (message.includes("lacks read access") || message.includes("403")) {
+    return "Your token may not include this repository or required read permissions.";
+  }
+
+  return "GitHub connection failed. Check the token and repository, then try again.";
 }

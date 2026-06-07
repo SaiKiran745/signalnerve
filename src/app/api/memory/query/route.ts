@@ -9,14 +9,28 @@ const querySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const body = querySchema.parse(await request.json());
+  const parsed = querySchema.safeParse(await request.json().catch(() => ({})));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { ok: false, error: "Ask a question with at least 3 characters." },
+      { status: 400 },
+    );
+  }
+  const body = parsed.data;
   return withApiSession(request, async (user) => {
-    const result = await answerCompanyMemoryQuestion({
-      user,
-      question: body.question,
-      sourceScope: body.sourceScope,
-    });
+    try {
+      const result = await answerCompanyMemoryQuestion({
+        user,
+        question: body.question,
+        sourceScope: body.sourceScope,
+      });
 
-    return NextResponse.json(result);
+      return NextResponse.json(result);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "SignalNerve could not answer right now. Please try again." },
+        { status: 500 },
+      );
+    }
   });
 }

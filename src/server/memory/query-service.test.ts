@@ -240,7 +240,7 @@ describe("company memory query service", () => {
     expect(result.citations).toHaveLength(0);
     expect(result.retrievedEvidence).toHaveLength(0);
     expect(result.answer).toBe(
-      "GitHub is connected, but I do not have README/file tree/source artifacts yet. Enable repo content sync or resync GitHub.",
+      "GitHub is connected, but repo overview artifacts are missing. Resync with README, file tree, and source summaries enabled.",
     );
   });
 });

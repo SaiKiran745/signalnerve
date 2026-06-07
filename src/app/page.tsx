@@ -1,44 +1,58 @@
 import { CommandCenter } from "@/components/command-center";
-import { CTAButton, PublicNav, SecondaryButton } from "@/components/premium-ui";
+import {
+  CTAButton,
+  PageContent,
+  PageHeader,
+  PageSection,
+  PublicNav,
+  SecondaryButton,
+} from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 const productLoop = [
-  "Capture activity",
+  "Connect Sources",
   "Build memory",
-  "Extract graph",
-  "Detect risks",
-  "Propose actions",
-  "Keep audit trail",
+  "Detect Problems",
+  "Recommend Actions",
+  "Track Outcomes",
 ];
 
-const capabilities = [
+const previews = [
   {
-    title: "Ask with citations",
-    body: "Get answers grounded in the work artifacts SignalNerve has seen.",
+    title: "Command Center",
+    body: "See the health of the company in one focused operating surface.",
   },
   {
-    title: "See operating risk",
-    body: "Spot unresolved promises, repeated issues, blockers, and stale work.",
+    title: "Ask",
+    body: "Ask what changed, what is blocked, and where evidence points next.",
   },
   {
-    title: "Approve safe actions",
-    body: "Preview recommendations before anything moves beyond the system.",
+    title: "Intelligence",
+    body: "Turn scattered activity into risks, alerts, and weekly briefs.",
+  },
+  {
+    title: "Actions",
+    body: "Preview, approve, and track recommended follow-up work.",
   },
 ];
+
+const pillars = ["Company Memory", "Operational Intelligence", "Execution Layer"];
+
+const trust = ["Security", "Auditability", "Human Approval"];
 
 export default function HomePage() {
   const flags = getFeatureFlags();
 
   if (!flags.publicLanding) {
     return (
-      <>
-        <section className="page-header">
-          <span className="eyebrow">Command Center</span>
-          <h1>What needs attention right now?</h1>
-          <p>Risks, approvals, sources, and operating signals in one focused view.</p>
-        </section>
+      <PageContent>
+        <PageHeader
+          eyebrow="Command Center"
+          title="What needs attention right now?"
+          description="Risks, approvals, sources, and operating signals in one focused view."
+        />
         <CommandCenter demoEnabled={flags.demoMode} />
-      </>
+      </PageContent>
     );
   }
 
@@ -46,24 +60,30 @@ export default function HomePage() {
     <section className="landing-page">
       <PublicNav />
 
-      <div className="hero-panel">
-        <span className="eyebrow">Operating intelligence for AI-native teams</span>
-        <h1>SignalNerve is the operating intelligence layer for AI-native teams.</h1>
-        <p>
-          It turns GitHub, Slack, Linear, meetings, and tickets into company memory, an operational
-          graph, risk alerts, and human-approved actions.
-        </p>
-        <div className="button-row">
-          <CTAButton href="/login">Request access</CTAButton>
-          <SecondaryButton href="/demo">Watch demo</SecondaryButton>
+      <section className="hero-panel">
+        <div className="hero-copy">
+          <span className="eyebrow">SignalNerve</span>
+          <h1>The Operating System For Your Company</h1>
+          <p>Turn company activity into memory, intelligence, and approved action.</p>
+          <div className="button-row">
+            <CTAButton href="/login">Get Started</CTAButton>
+            <SecondaryButton href="/demo">Book Demo</SecondaryButton>
+          </div>
         </div>
-      </div>
+        <div className="hero-preview" aria-label="SignalNerve product preview">
+          <div className="preview-topline">
+            <span>Company health</span>
+            <strong>86</strong>
+          </div>
+          <div className="preview-stack">
+            <span>3 risks need attention</span>
+            <span>2 actions waiting for approval</span>
+            <span>GitHub synced recently</span>
+          </div>
+        </div>
+      </section>
 
-      <section className="landing-section">
-        <div className="section-header">
-          <span className="eyebrow">Product loop</span>
-          <h2>From scattered work to approved action</h2>
-        </div>
+      <PageSection eyebrow="Product loop" title="From scattered work to tracked outcomes">
         <div className="loop-strip">
           {productLoop.map((step, index) => (
             <div className="loop-step" key={step}>
@@ -72,60 +92,48 @@ export default function HomePage() {
             </div>
           ))}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="landing-section">
-        <div className="section-header">
-          <span className="eyebrow">What it can do</span>
-          <h2>Run the operating loop with evidence</h2>
-        </div>
-        <div className="landing-grid three-up">
-          {capabilities.map((capability) => (
+      <PageSection eyebrow="Product previews" title="One system for operating work">
+        <div className="landing-grid">
+          {previews.map((capability) => (
             <article className="panel" key={capability.title}>
               <h2>{capability.title}</h2>
               <p>{capability.body}</p>
             </article>
           ))}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="landing-section product-preview">
-        <div className="preview-copy">
-          <span className="eyebrow">Product preview</span>
-          <h2>What needs attention right now?</h2>
-          <p>See risks, approvals, source status, and recent activity in one command surface.</p>
+      <PageSection eyebrow="Why SignalNerve" title="Built for the operating loop">
+        <div className="landing-grid three-up">
+          {pillars.map((pillar) => (
+            <article className="panel pillar-card" key={pillar}>
+              <span className="source-type">{pillar}</span>
+              <h2>{pillar}</h2>
+              <p>Connect evidence, understand what matters, and move safely.</p>
+            </article>
+          ))}
         </div>
-        <div className="preview-card-grid">
-          <article className="panel preview-panel">
-            <span className="metric">3</span>
-            <h2>Risks need attention</h2>
-            <p>Roadmap promise has no owner.</p>
-          </article>
-          <article className="panel">
-            <span className="metric">2</span>
-            <h2>Waiting for approval</h2>
-            <p>Recommended actions are ready to review.</p>
-          </article>
-          <article className="panel">
-            <span className="status-pill">Strong evidence</span>
-            <h2>Cited answer</h2>
-            <p>Every claim links back to source artifacts.</p>
-          </article>
-        </div>
-      </section>
+      </PageSection>
 
-      <section className="landing-section landing-trust">
-        <article className="panel">
-          <span className="source-type">Trust promise</span>
-          <h2>Read-only first. Evidence-backed. Human-approved actions.</h2>
-          <p>
-            SignalNerve is built so teams can inspect what it saw, why it matters, and what changed.
-          </p>
-        </article>
+      <PageSection eyebrow="Trust" title="Designed for serious teams">
+        <div className="landing-grid three-up">
+          {trust.map((item) => (
+            <article className="panel" key={item}>
+              <h2>{item}</h2>
+              <p>Read-only first, cited by default, and gated before execution.</p>
+            </article>
+          ))}
+        </div>
+      </PageSection>
+
+      <section className="landing-section landing-trust" id="pricing">
         <article className="panel final-cta">
-          <h2>Start with one repo.</h2>
+          <span className="eyebrow">Start Building Your Company Brain</span>
+          <h2>Connect one source. Ask one question. See the operating loop.</h2>
           <div className="button-row">
-            <CTAButton href="/login">Open app</CTAButton>
+            <CTAButton href="/login">Get Started</CTAButton>
             <SecondaryButton href="/trust">Read trust notes</SecondaryButton>
           </div>
         </article>

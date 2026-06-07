@@ -8,42 +8,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 export function SidebarNav({
   primary,
-  secondary,
-  developer,
+  activePath,
 }: {
   primary: Array<{ href: Route; label: string }>;
-  secondary: Array<{ href: Route; label: string }>;
-  developer?: Array<{ href: Route; label: string }>;
+  activePath?: string;
 }) {
   return (
     <aside className="sidebar">
       <Link className="brand" href="/command-center">
+        <span className="brand-mark">SN</span>
         <strong>SignalNerve</strong>
         <span>Operating intelligence</span>
       </Link>
       <nav className="nav" aria-label="Primary navigation">
-        <span className="nav-section">Operate</span>
         {primary.map((item) => (
-          <Link key={item.href} href={item.href}>
+          <Link
+            className={activePath?.startsWith(item.href) ? "is-active" : ""}
+            key={item.href}
+            href={item.href}
+          >
             {item.label}
           </Link>
         ))}
-        <span className="nav-section">Inspect</span>
-        {secondary.map((item) => (
-          <Link key={item.href} href={item.href}>
-            {item.label}
-          </Link>
-        ))}
-        {developer?.length ? (
-          <>
-            <span className="nav-section">Admin</span>
-            {developer.map((item) => (
-              <Link key={item.href} href={item.href}>
-                {item.label}
-              </Link>
-            ))}
-          </>
-        ) : null}
       </nav>
     </aside>
   );
@@ -51,13 +37,28 @@ export function SidebarNav({
 
 export const AppSidebar = SidebarNav;
 
-export function TopBar() {
+export function TopBar({
+  secondary = [],
+  developer = [],
+}: {
+  secondary?: Array<{ href: Route; label: string }>;
+  developer?: Array<{ href: Route; label: string }>;
+}) {
   return (
     <div className="topbar">
-      <span>What needs attention right now?</span>
-      <Link className="secondary-button compact-button" href="/ask">
-        Ask SignalNerve
-      </Link>
+      <span>Operating intelligence for your company</span>
+      <div className="topbar-links">
+        {secondary.map((item) => (
+          <Link key={item.href} href={item.href}>
+            {item.label}
+          </Link>
+        ))}
+        {developer.map((item) => (
+          <Link key={item.href} href={item.href}>
+            {item.label}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
@@ -76,15 +77,24 @@ export function PublicNav({
   return (
     <nav className="landing-nav" aria-label="Public navigation">
       <Link className="landing-brand" href="/">
+        <span className="brand-mark">SN</span>
         <strong>SignalNerve</strong>
-        <span>Operating intelligence</span>
       </Link>
+      <div className="public-links">
+        <a href="/#product">Product</a>
+        <Link href="/trust">Trust</Link>
+        <a href="/#pricing">Pricing</a>
+      </div>
       <div className="button-row">
         {showLogin ? <SecondaryButton href="/login">Log in</SecondaryButton> : null}
         <CTAButton href={ctaHref}>{ctaLabel}</CTAButton>
       </div>
     </nav>
   );
+}
+
+export function PageContent({ children }: { children: ReactNode }) {
+  return <section className="page-content">{children}</section>;
 }
 
 export function PageHeader({
@@ -107,6 +117,33 @@ export function PageHeader({
       </div>
       {action ? <div className="page-action">{action}</div> : null}
     </header>
+  );
+}
+
+export function PageSection({
+  title,
+  eyebrow,
+  children,
+  action,
+}: {
+  title?: string;
+  eyebrow?: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <section className="page-section">
+      {title || eyebrow || action ? (
+        <div className="section-heading">
+          <div>
+            {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
+            {title ? <h2>{title}</h2> : null}
+          </div>
+          {action}
+        </div>
+      ) : null}
+      {children}
+    </section>
   );
 }
 

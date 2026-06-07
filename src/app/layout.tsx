@@ -16,6 +16,7 @@ const primaryNavigation = [
   { href: "/intelligence", label: "Intelligence" },
   { href: "/actions", label: "Actions" },
   { href: "/workflows", label: "Workflows" },
+  { href: "/settings", label: "Settings" },
 ] satisfies Array<{ href: Route; label: string }>;
 
 const secondaryNavigation = [
@@ -23,7 +24,6 @@ const secondaryNavigation = [
   { href: "/graph", label: "Graph" },
   { href: "/activity", label: "Activity" },
   { href: "/trust", label: "Trust" },
-  { href: "/settings", label: "Settings" },
 ] satisfies Array<{ href: Route; label: string }>;
 
 export default function RootLayout({

@@ -344,37 +344,41 @@ class PrismaIntelligenceRepository implements IntelligenceRepository {
     const stored: IntelligenceAlert[] = [];
 
     for (const draft of alerts) {
+      const sanitized = await sanitizeAlertDraftEvidence(draft);
+      if (sanitized.evidence.length === 0) {
+        continue;
+      }
       const existing = await prisma.intelligenceAlert.findUnique({
         where: {
           organizationId_dedupeKey: {
-            organizationId: draft.organizationId,
-            dedupeKey: draft.dedupeKey,
+            organizationId: sanitized.organizationId,
+            dedupeKey: sanitized.dedupeKey,
           },
         },
         include: alertInclude,
       });
-      const nextStatus = preserveClosedStatus(existing ? mapAlert(existing) : undefined, draft);
+      const nextStatus = preserveClosedStatus(existing ? mapAlert(existing) : undefined, sanitized);
 
       const alert = await prisma.intelligenceAlert.upsert({
         where: {
           organizationId_dedupeKey: {
-            organizationId: draft.organizationId,
-            dedupeKey: draft.dedupeKey,
+            organizationId: sanitized.organizationId,
+            dedupeKey: sanitized.dedupeKey,
           },
         },
         update: {
-          severity: draft.severity,
-          title: draft.title,
-          explanation: draft.explanation,
-          suggestedAction: draft.suggestedAction,
+          severity: sanitized.severity,
+          title: sanitized.title,
+          explanation: sanitized.explanation,
+          suggestedAction: sanitized.suggestedAction,
           status: nextStatus,
-          confidence: draft.confidence,
-          relatedGraphNodeIds: draft.relatedGraphNodeIds,
-          relatedArtifactIds: draft.relatedArtifactIds,
-          metadata: draft.metadata as Prisma.InputJsonValue,
+          confidence: sanitized.confidence,
+          relatedGraphNodeIds: sanitized.relatedGraphNodeIds,
+          relatedArtifactIds: sanitized.relatedArtifactIds,
+          metadata: sanitized.metadata as Prisma.InputJsonValue,
           evidence: {
             deleteMany: {},
-            create: draft.evidence.map((evidence) => ({
+            create: sanitized.evidence.map((evidence) => ({
               sourceArtifactId: evidence.sourceArtifactId,
               graphNodeId: evidence.graphNodeId,
               graphEdgeId: evidence.graphEdgeId,
@@ -385,20 +389,20 @@ class PrismaIntelligenceRepository implements IntelligenceRepository {
           },
         },
         create: {
-          organizationId: draft.organizationId,
-          type: draft.type,
-          severity: draft.severity,
-          title: draft.title,
-          explanation: draft.explanation,
-          suggestedAction: draft.suggestedAction,
-          status: draft.status,
-          confidence: draft.confidence,
-          dedupeKey: draft.dedupeKey,
-          relatedGraphNodeIds: draft.relatedGraphNodeIds,
-          relatedArtifactIds: draft.relatedArtifactIds,
-          metadata: draft.metadata as Prisma.InputJsonValue,
+          organizationId: sanitized.organizationId,
+          type: sanitized.type,
+          severity: sanitized.severity,
+          title: sanitized.title,
+          explanation: sanitized.explanation,
+          suggestedAction: sanitized.suggestedAction,
+          status: sanitized.status,
+          confidence: sanitized.confidence,
+          dedupeKey: sanitized.dedupeKey,
+          relatedGraphNodeIds: sanitized.relatedGraphNodeIds,
+          relatedArtifactIds: sanitized.relatedArtifactIds,
+          metadata: sanitized.metadata as Prisma.InputJsonValue,
           evidence: {
-            create: draft.evidence.map((evidence) => ({
+            create: sanitized.evidence.map((evidence) => ({
               sourceArtifactId: evidence.sourceArtifactId,
               graphNodeId: evidence.graphNodeId,
               graphEdgeId: evidence.graphEdgeId,
@@ -584,6 +588,41 @@ function preserveClosedStatus(existing: IntelligenceAlert | undefined, draft: Al
   const nextEvidence = draft.evidence.map((evidence) => evidence.sourceArtifactId).join("|");
 
   return previousEvidence === nextEvidence ? existing.status : draft.status;
+}
+
+async function sanitizeAlertDraftEvidence(draft: AlertDraft): Promise<AlertDraft> {
+  const requestedArtifactIds = Array.from(
+    new Set(draft.evidence.map((evidence) => evidence.sourceArtifactId).filter(Boolean)),
+  );
+
+  if (requestedArtifactIds.length === 0) {
+    return { ...draft, evidence: [], relatedArtifactIds: [] };
+  }
+
+  const existingArtifacts = await prisma.sourceArtifact.findMany({
+    where: {
+      organizationId: draft.organizationId,
+      id: { in: requestedArtifactIds },
+    },
+    select: { id: true },
+  });
+  const existingArtifactIds = new Set(existingArtifacts.map((artifact) => artifact.id));
+  const evidence = draft.evidence.filter((item) => existingArtifactIds.has(item.sourceArtifactId));
+  const droppedCount = draft.evidence.length - evidence.length;
+
+  if (droppedCount > 0) {
+    console.warn("Skipped intelligence alert evidence with missing source artifacts", {
+      organizationId: draft.organizationId,
+      dedupeKey: draft.dedupeKey,
+      droppedCount,
+    });
+  }
+
+  return {
+    ...draft,
+    relatedArtifactIds: draft.relatedArtifactIds.filter((id) => existingArtifactIds.has(id)),
+    evidence,
+  };
 }
 
 function riskWriteData(score: RiskScoreDraft) {

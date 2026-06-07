@@ -30,9 +30,9 @@ export function AppFrame({
 
   return (
     <AppShell>
-      <SidebarNav primary={primary} secondary={secondary} developer={developer} />
+      <SidebarNav primary={primary} activePath={pathname} />
       <main className="main">
-        <TopBar />
+        <TopBar secondary={secondary} developer={developer} />
         <div className="content-frame">{children}</div>
       </main>
     </AppShell>

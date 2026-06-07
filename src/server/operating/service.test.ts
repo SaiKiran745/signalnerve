@@ -10,9 +10,14 @@ import {
   createFileIntelligenceRepository,
   setIntelligenceRepository,
 } from "@/server/intelligence/repository";
-import { generateIntelligenceAlerts, recalculateRiskScores } from "@/server/intelligence/service";
+import {
+  generateIntelligenceAlerts,
+  listIntelligenceAlerts,
+  recalculateRiskScores,
+} from "@/server/intelligence/service";
 import {
   createFileMemoryRepository,
+  listArtifactsForUser,
   resetMemoryStore,
   setMemoryRepository,
 } from "@/server/memory/store";
@@ -114,6 +119,20 @@ describe("company command center operating layer", () => {
     expect(summary.demoNarrative?.captured).toContain("demo artifacts");
     expect(summary.activeAlerts.length).toBeGreaterThan(0);
     expect(summary.pendingActions.length).toBeGreaterThan(0);
+  });
+
+  it("runs demo mode twice with alert evidence pointing at existing artifacts", async () => {
+    const user = getPlaceholderSession();
+    await runCompanyBrainDemo(user);
+    await runCompanyBrainDemo(user);
+
+    const artifactIds = new Set((await listArtifactsForUser(user)).map((artifact) => artifact.id));
+    const alerts = await listIntelligenceAlerts(user);
+    const evidence = alerts.flatMap((alert) => alert.evidence);
+
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(evidence.length).toBeGreaterThan(0);
+    expect(evidence.every((item) => artifactIds.has(item.sourceArtifactId))).toBe(true);
   });
 
   it("does not generate workflow claims without evidence", async () => {

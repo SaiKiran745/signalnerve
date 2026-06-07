@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageContent, PageHeader } from "@/components/premium-ui";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getGitHubQASummary } from "@/server/sources/github-qa";
 
@@ -6,42 +7,79 @@ export const dynamic = "force-dynamic";
 
 export default async function QAPage() {
   const summary = await getGitHubQASummary(getPlaceholderSession());
+  const missingOverview = [
+    !summary.readmeIngested ? "README" : "",
+    !summary.fileTreeIngested ? "file tree" : "",
+    !summary.packageJsonIngested ? "package.json" : "",
+    summary.appSourceSummaryCount === 0 ? "source summaries" : "",
+  ].filter(Boolean);
 
   return (
-    <section className="stack">
-      <header className="page-header">
-        <span className="eyebrow">Real Workspace QA</span>
-        <h1>GitHub ingestion quality</h1>
-        <p>
-          Validate that one real repository produced useful memory, chunks, embeddings, metadata,
-          and citations before showing it to a design partner.
-        </p>
-      </header>
+    <PageContent>
+      <PageHeader
+        eyebrow="Real Workspace QA"
+        title="GitHub ingestion quality"
+        description="Validate real repository memory, citations, and repo overview readiness."
+      />
+
+      <article className="panel qa-hero">
+        <div>
+          <span className="eyebrow">Repo overview</span>
+          <h2>
+            {summary.repoOverviewAnswerable
+              ? "Ready to answer repo questions"
+              : "Needs repo content sync"}
+          </h2>
+          <p>
+            {summary.repoOverviewAnswerable
+              ? "Ask can use README, file tree, package, and source summary evidence."
+              : "Sync README, file tree, and source summaries to answer repo overview questions."}
+          </p>
+        </div>
+        <span className="status-pill">
+          {summary.repoOverviewAnswerable ? "Repo overview ready" : "Missing requirements"}
+        </span>
+      </article>
 
       <div className="dashboard-grid">
         <Metric label="Real GitHub artifacts" value={summary.realArtifactCount} />
         <Metric label="Repo overview artifacts" value={summary.repoOverviewArtifactCount} />
         <Metric label="Demo GitHub artifacts" value={summary.demoArtifactCount} />
-        <Metric label="Chunks" value={summary.chunkCount} />
-        <Metric label="Embeddings" value={summary.embeddingCount} />
       </div>
 
-      <article className="panel">
-        <h2>Ask readiness</h2>
-        <dl className="metadata-list">
-          <Row label="Connected repo" value={summary.connectedRepository ?? "Not connected"} />
-          <Row
-            label="Last real GitHub sync"
-            value={summary.lastSyncedAt ? new Date(summary.lastSyncedAt).toLocaleString() : "Never"}
-          />
-          <Row label="Ask can use real GitHub" value={summary.askCanUseRealGitHub ? "yes" : "no"} />
-          <Row
-            label="Repo overview answerable"
-            value={summary.repoOverviewAnswerable ? "yes" : "no"}
-          />
-          <Row label="Duplicate artifacts" value={summary.duplicateCount} />
-        </dl>
-      </article>
+      <div className="detail-grid">
+        <article className="panel">
+          <h2>Real GitHub readiness</h2>
+          <dl className="metadata-list">
+            <Row label="Connected repo" value={summary.connectedRepository ?? "Not connected"} />
+            <Row
+              label="Last sync"
+              value={
+                summary.lastSyncedAt ? new Date(summary.lastSyncedAt).toLocaleString() : "Never"
+              }
+            />
+            <Row
+              label="Ask can use real GitHub"
+              value={summary.askCanUseRealGitHub ? "yes" : "no"}
+            />
+            <Row label="Chunks" value={summary.chunkCount} />
+            <Row label="Embeddings" value={summary.embeddingCount} />
+          </dl>
+        </article>
+
+        <article className="panel">
+          <h2>Missing requirements</h2>
+          {missingOverview.length ? (
+            <div className="mini-list">
+              {missingOverview.map((item) => (
+                <span key={item}>{item}</span>
+              ))}
+            </div>
+          ) : (
+            <p>README, file tree, package, and source summaries are present.</p>
+          )}
+        </article>
+      </div>
 
       <div className="detail-grid">
         <article className="panel">
@@ -54,17 +92,6 @@ export default async function QAPage() {
         </article>
 
         <article className="panel">
-          <h2>Real-data intelligence</h2>
-          <dl className="metadata-list">
-            <Row label="Alerts" value={summary.realDataIntelligence.alertCount} />
-            <Row label="Risks" value={summary.realDataIntelligence.riskCount} />
-            <Row label="Actions" value={summary.realDataIntelligence.actionCount} />
-          </dl>
-        </article>
-      </div>
-
-      <div className="detail-grid">
-        <article className="panel">
           <h2>Coverage</h2>
           <dl className="metadata-list">
             <Row label="Issues" value={summary.sourceCoverage.issues} />
@@ -74,21 +101,6 @@ export default async function QAPage() {
             <Row label="File tree ingested" value={summary.fileTreeIngested ? "yes" : "no"} />
             <Row label="package.json ingested" value={summary.packageJsonIngested ? "yes" : "no"} />
             <Row label="App/source summaries" value={summary.appSourceSummaryCount} />
-            <Row
-              label="Last sync"
-              value={
-                summary.lastSyncedAt ? new Date(summary.lastSyncedAt).toLocaleString() : "Never"
-              }
-            />
-          </dl>
-        </article>
-
-        <article className="panel">
-          <h2>Missing fields</h2>
-          <dl className="metadata-list">
-            {Object.entries(summary.missingFields).map(([field, count]) => (
-              <Row label={field} value={count} key={field} />
-            ))}
           </dl>
         </article>
       </div>
@@ -128,7 +140,7 @@ export default async function QAPage() {
           </div>
         </article>
       ) : null}
-    </section>
+    </PageContent>
   );
 }
 

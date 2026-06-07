@@ -42,12 +42,12 @@ describe("premium production UX", () => {
     const page = read("src/app/page.tsx");
     const premiumUi = read("src/components/premium-ui.tsx");
 
-    expect(page).toContain("SignalNerve is the operating intelligence layer for AI-native teams.");
+    expect(page).toContain("The Operating System For Your Company");
     expect(page).toContain("PublicNav");
     expect(premiumUi).toContain("Log in");
-    expect(page).toContain("Request access");
-    expect(page).toContain("Capture activity");
-    expect(page).toContain("What it can do");
+    expect(page).toContain("Get Started");
+    expect(page).toContain("Connect Sources");
+    expect(page).toContain("Product previews");
     expect(page).not.toContain("Phase 8A");
     expect(page).not.toContain("Postgres persistence active");
   });
@@ -68,7 +68,8 @@ describe("premium production UX", () => {
     const commandCenter = read("src/components/command-center.tsx");
 
     expect(layout).toContain("Command Center");
-    expect(commandCenter).toContain("Risks need attention");
+    expect(commandCenter).toContain("Company Health Score");
+    expect(commandCenter).toContain("Recommended next actions");
     expect(layout).not.toContain("storage mode");
     expect(layout).not.toContain("Postgres persistence active");
   });
@@ -102,11 +103,18 @@ describe("premium production UX", () => {
   });
 
   it("renders source onboarding and ask suggestions", () => {
-    expect(read("src/components/sources-control-panel.tsx")).toContain("Connect your first source");
-    expect(read("src/components/sources-control-panel.tsx")).toContain("Security details");
+    const sources = read("src/components/sources-control-panel.tsx");
+
+    expect(sources).toContain("GitHub workspace setup");
+    expect(sources).toContain("SaiKiran745/signalnerve");
+    expect(sources).toContain("Choose sync scope");
+    expect(sources).toContain("Review sync quality");
+    expect(sources).toContain("Ask about this repo");
+    expect(sources).toContain("Security details");
     expect(read("src/components/ask-company-memory.tsx")).toContain("What changed this week?");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Current repo");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Real GitHub");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("Resync repo content");
   });
 
   it("shows real GitHub QA readiness labels", () => {
@@ -116,6 +124,8 @@ describe("premium production UX", () => {
     expect(qa).toContain("Demo GitHub artifacts");
     expect(qa).toContain("Ask can use real GitHub");
     expect(qa).toContain("Sample real GitHub artifacts");
+    expect(qa).toContain("Repo overview");
+    expect(qa).toContain("Missing requirements");
   });
 
   it("keeps trust page concise and avoids compliance overclaiming", () => {

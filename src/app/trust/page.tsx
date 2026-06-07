@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PageHeader } from "@/components/premium-ui";
+import { PageContent, PageHeader } from "@/components/premium-ui";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getStorageRuntime } from "@/server/runtime/storage-mode";
 
@@ -35,7 +35,7 @@ export default function TrustPage() {
   const storage = getStorageRuntime();
 
   return (
-    <section className="stack">
+    <PageContent>
       <PageHeader
         eyebrow="Trust"
         title="Understand how SignalNerve protects data."
@@ -90,6 +90,6 @@ export default function TrustPage() {
           <Link href="/activity">Audit trail</Link>
         </div>
       </article>
-    </section>
+    </PageContent>
   );
 }

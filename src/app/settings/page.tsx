@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/premium-ui";
+import { PageContent, PageHeader } from "@/components/premium-ui";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getSettingsSummary } from "@/server/operating/service";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
@@ -14,7 +14,7 @@ export default function SettingsPage() {
   );
 
   return (
-    <>
+    <PageContent>
       <PageHeader
         eyebrow="Settings"
         title="Manage workspace, sources, security, and developer settings."
@@ -66,6 +66,6 @@ export default function SettingsPage() {
           </article>
         ) : null}
       </section>
-    </>
+    </PageContent>
   );
 }

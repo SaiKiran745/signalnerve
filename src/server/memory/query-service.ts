@@ -178,7 +178,7 @@ function missingRealGitHubEvidenceMessage(
   );
 
   if (realGithubArtifacts.length > 0 && !hasRepoContent) {
-    return "GitHub is connected, but I do not have README/file tree/source artifacts yet. Enable repo content sync or resync GitHub.";
+    return "GitHub is connected, but repo overview artifacts are missing. Resync with README, file tree, and source summaries enabled.";
   }
 
   return undefined;

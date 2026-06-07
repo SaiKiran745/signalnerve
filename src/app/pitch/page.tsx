@@ -1,3 +1,5 @@
+import { PageContent, PageHeader } from "@/components/premium-ui";
+
 const sections = [
   {
     title: "Problem",
@@ -25,7 +27,7 @@ const sections = [
   },
   {
     title: "Current technical status",
-    body: "Postgres-backed memory, graph, alerts, risk scores, reports, permissioned actions, workflows, role views, agent workspace, audit center, and guided demo are implemented.",
+    body: "Durable memory, graph, alerts, risk scores, reports, permissioned actions, workflows, role views, agent workspace, audit center, and guided demo are implemented.",
   },
   {
     title: "Next milestones",
@@ -35,15 +37,12 @@ const sections = [
 
 export default function PitchPage() {
   return (
-    <>
-      <section className="page-header">
-        <span className="eyebrow">Internal pitch</span>
-        <h1>SignalNerve is an AI operating system for company memory and execution</h1>
-        <p>
-          Built for YC-style clarity: what hurts, why this product exists, how the loop works, and
-          what is real today.
-        </p>
-      </section>
+    <PageContent>
+      <PageHeader
+        eyebrow="Internal pitch"
+        title="SignalNerve is an AI operating system for company memory and execution"
+        description="Built for YC-style clarity: what hurts, why this product exists, how the loop works, and what is real today."
+      />
 
       <section className="dashboard-grid">
         <article className="panel">
@@ -71,6 +70,6 @@ export default function PitchPage() {
           </article>
         ))}
       </section>
-    </>
+    </PageContent>
   );
 }

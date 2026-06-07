@@ -1,7 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { FeedbackBanner, LoadingState, SourceStatusCard } from "@/components/premium-ui";
+import {
+  FeedbackBanner,
+  FormField,
+  LoadingState,
+  SourceStatusCard,
+  TextInput,
+} from "@/components/premium-ui";
 import type { SourceConnectionView, SourceType } from "@/types/company-brain";
 
 type SourcesResponse = {
@@ -9,8 +16,18 @@ type SourcesResponse = {
   connections: SourceConnectionView[];
 };
 
+type GitHubQASummary = {
+  repoOverviewAnswerable: boolean;
+  readmeIngested: boolean;
+  fileTreeIngested: boolean;
+  packageJsonIngested: boolean;
+  appSourceSummaryCount: number;
+  sampleRealArtifacts: Array<{ id: string; title: string; kind: string }>;
+};
+
 export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: boolean }) {
   const [connections, setConnections] = useState<SourceConnectionView[]>([]);
+  const [qaSummary, setQaSummary] = useState<GitHubQASummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState<string | null>(null);
   const [message, setMessage] = useState("No sources synced yet.");
@@ -51,6 +68,7 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
         return;
       }
       setConnections(data.connections);
+      await loadGitHubQa();
     } catch {
       setBanner({
         tone: "error",
@@ -59,6 +77,18 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
       });
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function loadGitHubQa() {
+    try {
+      const response = await fetch("/api/sources/github/qa", { cache: "no-store" });
+      if (!response.ok) {
+        return;
+      }
+      setQaSummary((await response.json()) as GitHubQASummary);
+    } catch {
+      setQaSummary(null);
     }
   }
 
@@ -87,8 +117,11 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
       setMessage(`Synced ${artifactCount} artifacts.`);
       setBanner({
         tone: "success",
-        title: "Source synced",
-        body: `${artifactCount} artifacts are ready for questions.`,
+        title: sourceType === "GITHUB" ? "GitHub synced" : "Source synced",
+        body:
+          sourceType === "GITHUB"
+            ? "GitHub synced. Ask SignalNerve what changed or review QA."
+            : `${artifactCount} artifacts are ready for questions.`,
       });
       await loadSources();
     } catch {
@@ -99,6 +132,24 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   }
 
   async function connectGithub() {
+    if (!isValidRepository(githubRepository)) {
+      setBanner({
+        tone: "error",
+        title: "Check repository format",
+        body: "Use owner/repo format, for example SaiKiran745/signalnerve.",
+      });
+      return;
+    }
+
+    if (!githubToken.trim()) {
+      setBanner({
+        tone: "error",
+        title: "GitHub token required",
+        body: "Use a fine-grained read-only token with access to this repository.",
+      });
+      return;
+    }
+
     setIsSyncing("GITHUB_CONNECT");
     setBanner({
       tone: "info",
@@ -134,7 +185,7 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
         setBanner({
           tone: "error",
           title: "GitHub connection failed",
-          body: data.error ?? data.message,
+          body: friendlyGitHubError(data.error ?? data.message ?? ""),
         });
         return;
       }
@@ -214,6 +265,7 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
       <div className="source-grid">
         <GitHubCard
           connection={connections.find((connection) => connection.sourceType === "GITHUB")}
+          qaSummary={qaSummary}
           disabled={Boolean(isSyncing)}
           repository={githubRepository}
           token={githubToken}
@@ -319,6 +371,7 @@ function SourceCard({
 
 function GitHubCard({
   connection,
+  qaSummary,
   disabled,
   repository,
   token,
@@ -351,6 +404,7 @@ function GitHubCard({
   onDisconnect,
 }: {
   connection?: SourceConnectionView;
+  qaSummary: GitHubQASummary | null;
   disabled: boolean;
   repository: string;
   token: string;
@@ -386,173 +440,239 @@ function GitHubCard({
     ? (connection.metadata.repositoryMetadata as Array<Record<string, unknown>>)
     : [];
   const firstRepository = repositoryMetadata[0];
+  const connectedRepo = String(
+    firstRepository?.fullName ?? connection?.metadata?.repository ?? repository,
+  );
+  const repoIsValid = isValidRepository(repository);
 
   return (
     <article className="panel github-setup-card">
-      <div className="row-between">
+      <div className="github-setup-header">
         <div>
-          <span className="source-type">GitHub</span>
-          <h2>Connect GitHub</h2>
+          <span className="eyebrow">Available now</span>
+          <h2>GitHub workspace setup</h2>
+          <p>Connect one read-only repository, sync evidence, then ask cited questions.</p>
         </div>
         <span className="status-pill">{connection?.status.toLowerCase() ?? "not connected"}</span>
       </div>
-      <p>Read-only recommended. Sync issues, pull requests, labels, authors, and comments.</p>
-      <p className="muted">
-        {connection?.artifactCount ?? 0} artifacts
-        {connection?.lastSyncedAt
-          ? ` synced ${new Date(connection.lastSyncedAt).toLocaleString()}`
-          : " not synced yet"}
-        {connection?.lastError ? ` · ${connection.lastError}` : ""}
-      </p>
-      {typeof connection?.metadata?.tokenStorageWarning === "string" ? (
-        <details className="disclosure warning-disclosure">
-          <summary>Security details</summary>
-          <p>{connection.metadata.tokenStorageWarning}</p>
-        </details>
-      ) : null}
-      {firstRepository ? (
-        <dl className="metadata-list repo-summary">
-          <div>
-            <dt>Repository</dt>
-            <dd>{String(firstRepository.fullName ?? repository)}</dd>
+
+      <div className="github-flow">
+        <section className="setup-step">
+          <StepTitle step="1" title="Connect GitHub" />
+          <div className="form-grid two-column">
+            <FormField label="Repository">
+              <TextInput
+                value={repository}
+                onChange={(event) => onRepositoryChange(event.target.value)}
+                placeholder="SaiKiran745/signalnerve"
+                aria-invalid={!repoIsValid}
+              />
+              <span className={repoIsValid ? "field-help" : "field-help error-text"}>
+                {repoIsValid
+                  ? "Use owner/repo format."
+                  : "Use owner/repo format, for example SaiKiran745/signalnerve."}
+              </span>
+            </FormField>
+            <FormField label="Access token">
+              <TextInput
+                type="password"
+                value={token}
+                onChange={(event) => onTokenChange(event.target.value)}
+                placeholder="Fine-grained read-only token"
+              />
+              <span className="field-help">Read-only fine-grained tokens are recommended.</span>
+            </FormField>
           </div>
-          <div>
-            <dt>Visibility</dt>
-            <dd>{String(firstRepository.visibility ?? "unknown")}</dd>
-          </div>
-          <div>
-            <dt>Default branch</dt>
-            <dd>{String(firstRepository.defaultBranch ?? "unknown")}</dd>
-          </div>
-        </dl>
-      ) : null}
-      <div className="form-grid two-column">
-        <label className="field-label">
-          Repository
-          <input value={repository} onChange={(event) => onRepositoryChange(event.target.value)} />
-        </label>
-        <label className="field-label">
-          Access token
-          <input
-            type="password"
-            value={token}
-            onChange={(event) => onTokenChange(event.target.value)}
-            placeholder="Fine-grained read-only token"
-          />
-        </label>
-      </div>
-      <details className="disclosure">
-        <summary>Advanced setup</summary>
-        <div className="option-grid">
-          <label>
-            <input
-              type="checkbox"
-              checked={includeIssues}
-              onChange={(event) => onIncludeIssuesChange(event.target.checked)}
-            />
-            Issues
-          </label>
-          <label>
-            <input
-              type="checkbox"
+          <details className="disclosure">
+            <summary>Security details</summary>
+            <p>
+              Use repository metadata, Issues, Pull Requests, and Contents read access. SignalNerve
+              does not write to GitHub in this flow.
+            </p>
+            {typeof connection?.metadata?.tokenStorageWarning === "string" ? (
+              <p>{connection.metadata.tokenStorageWarning}</p>
+            ) : null}
+          </details>
+          <button
+            className="primary-button"
+            onClick={onConnect}
+            disabled={disabled || !repoIsValid}
+          >
+            Test and connect
+          </button>
+        </section>
+
+        <section className="setup-step">
+          <StepTitle step="2" title="Choose sync scope" />
+          <div className="option-grid scope-grid">
+            <ScopeOption label="Issues" checked={includeIssues} onChange={onIncludeIssuesChange} />
+            <ScopeOption
+              label="Pull requests"
               checked={includePullRequests}
-              onChange={(event) => onIncludePullRequestsChange(event.target.checked)}
+              onChange={onIncludePullRequestsChange}
             />
-            Pull requests
-          </label>
-          <label>
-            <input
-              type="checkbox"
+            <ScopeOption
+              label="Comments"
               checked={includeComments}
-              onChange={(event) => onIncludeCommentsChange(event.target.checked)}
+              onChange={onIncludeCommentsChange}
             />
-            Comments
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={includeReadme}
-              onChange={(event) => onIncludeReadmeChange(event.target.checked)}
-            />
-            README
-          </label>
-          <label>
-            <input
-              type="checkbox"
+            <ScopeOption label="README" checked={includeReadme} onChange={onIncludeReadmeChange} />
+            <ScopeOption
+              label="File tree"
               checked={includeFileTree}
-              onChange={(event) => onIncludeFileTreeChange(event.target.checked)}
+              onChange={onIncludeFileTreeChange}
             />
-            File tree
-          </label>
-          <label>
-            <input
-              type="checkbox"
+            <ScopeOption
+              label="Key project files"
               checked={includeKeyFiles}
-              onChange={(event) => onIncludeKeyFilesChange(event.target.checked)}
+              onChange={onIncludeKeyFilesChange}
             />
-            Key project files
-          </label>
-          <label>
-            <input
-              type="checkbox"
+            <ScopeOption
+              label="App/source summaries"
               checked={includeAppSourceSummaries}
-              onChange={(event) => onIncludeAppSourceSummariesChange(event.target.checked)}
+              onChange={onIncludeAppSourceSummariesChange}
             />
-            App/source summaries
-          </label>
-          <label>
-            <input
-              type="checkbox"
+            <ScopeOption
+              label="Closed items"
               checked={includeClosed}
-              onChange={(event) => onIncludeClosedChange(event.target.checked)}
+              onChange={onIncludeClosedChange}
             />
-            Closed items
-          </label>
-        </div>
-        <div className="form-grid">
-          <label className="field-label">
-            Updated after
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(event) => onDateFromChange(event.target.value)}
-            />
-          </label>
-          <label className="field-label">
-            Updated before
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(event) => onDateToChange(event.target.value)}
-            />
-          </label>
-          <label className="field-label">
-            Max items
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={maxItems}
-              onChange={(event) => onMaxItemsChange(Number(event.target.value))}
-            />
-          </label>
-        </div>
-        <p className="muted">
-          Use a fine-grained token with repository metadata, Issues, and Pull Requests read access.
-          SignalNerve does not write to GitHub in this flow.
-        </p>
-      </details>
-      <div className="action-bar">
-        <button className="primary-button" onClick={onConnect} disabled={disabled}>
-          Test and connect
-        </button>
-        <button className="secondary-button" onClick={onSync} disabled={disabled}>
-          Sync repo
-        </button>
-        <button className="secondary-button" onClick={onDisconnect} disabled={disabled}>
-          Disconnect
-        </button>
+          </div>
+          <div className="form-grid three-column">
+            <FormField label="Updated after">
+              <TextInput
+                type="date"
+                value={dateFrom}
+                onChange={(event) => onDateFromChange(event.target.value)}
+              />
+            </FormField>
+            <FormField label="Updated before">
+              <TextInput
+                type="date"
+                value={dateTo}
+                onChange={(event) => onDateToChange(event.target.value)}
+              />
+            </FormField>
+            <FormField label="Max items">
+              <TextInput
+                type="number"
+                min={1}
+                max={100}
+                value={maxItems}
+                onChange={(event) => onMaxItemsChange(Number(event.target.value))}
+              />
+            </FormField>
+          </div>
+        </section>
+
+        <section className="setup-step">
+          <StepTitle step="3" title="Sync repo" />
+          <dl className="metadata-list repo-summary">
+            <div>
+              <dt>Connected repo</dt>
+              <dd>{firstRepository ? connectedRepo : "Not connected"}</dd>
+            </div>
+            <div>
+              <dt>Last synced</dt>
+              <dd>
+                {connection?.lastSyncedAt
+                  ? new Date(connection.lastSyncedAt).toLocaleString()
+                  : "Never"}
+              </dd>
+            </div>
+            <div>
+              <dt>Artifacts</dt>
+              <dd>{connection?.artifactCount ?? 0}</dd>
+            </div>
+          </dl>
+          {connection?.lastError ? (
+            <p className="error-text">{friendlyGitHubError(connection.lastError)}</p>
+          ) : null}
+          <div className="action-bar aligned-actions">
+            <button className="primary-button" onClick={onSync} disabled={disabled}>
+              {disabled ? "Working..." : "Sync GitHub"}
+            </button>
+            <button className="secondary-button" onClick={onDisconnect} disabled={disabled}>
+              Disconnect/delete
+            </button>
+          </div>
+        </section>
+
+        <section className="setup-step">
+          <StepTitle step="4" title="Verify understanding" />
+          <span className="status-pill">
+            {qaSummary?.repoOverviewAnswerable ? "Repo overview ready" : "Repo overview not ready"}
+          </span>
+          {!qaSummary?.repoOverviewAnswerable ? (
+            <p className="muted">
+              Sync README, file tree, and source summaries to answer repo overview questions.
+            </p>
+          ) : null}
+          <div className="mini-list">
+            <span>What does this repo contain?</span>
+            <span>What changed recently in this repo?</span>
+            <span>Which issues are stale?</span>
+          </div>
+          <div className="button-row">
+            <Link className="secondary-button compact-button" href="/qa">
+              Review sync quality
+            </Link>
+            <Link className="primary-button compact-button" href="/ask">
+              Ask about this repo
+            </Link>
+          </div>
+        </section>
       </div>
     </article>
   );
+}
+
+function StepTitle({ step, title }: { step: string; title: string }) {
+  return (
+    <div className="step-title">
+      <span>{step}</span>
+      <h3>{title}</h3>
+    </div>
+  );
+}
+
+function ScopeOption({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <label className="scope-option">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function isValidRepository(repository: string) {
+  return /^[^/\s]+\/[^/\s]+$/.test(repository.trim());
+}
+
+function friendlyGitHubError(message: string) {
+  if (message.includes("Repository not found")) {
+    return "Repository not found or token does not have access.";
+  }
+
+  if (message.includes("lacks read access") || message.includes("403")) {
+    return "Your token may not include this repository or required read permissions.";
+  }
+
+  if (message.includes("owner/repo")) {
+    return "Use owner/repo format, for example SaiKiran745/signalnerve.";
+  }
+
+  return message || "GitHub could not complete this request.";
 }

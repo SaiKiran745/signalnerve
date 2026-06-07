@@ -44,6 +44,7 @@ export function AskCompanyMemory({
   const [connectedRepo, setConnectedRepo] = useState("");
   const [hasRealGitHub, setHasRealGitHub] = useState(false);
   const [result, setResult] = useState<MemoryQueryResult | null>(null);
+  const [history, setHistory] = useState<string[]>([]);
   const [isAsking, setIsAsking] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [banner, setBanner] = useState<{
@@ -83,6 +84,9 @@ export function AskCompanyMemory({
         return;
       }
       setResult(data);
+      setHistory((items) =>
+        [nextQuestion, ...items.filter((item) => item !== nextQuestion)].slice(0, 6),
+      );
       setBanner({
         tone: "success",
         title: "Answer ready",
@@ -138,132 +142,157 @@ export function AskCompanyMemory({
 
   return (
     <section className="ask-layout">
-      <div className="panel ask-command-panel">
-        <label className="field-label" htmlFor="question">
-          Ask
-        </label>
-        <CommandInput
-          value={question}
-          onChange={setQuestion}
-          placeholder="Ask what changed, what is blocked, or what needs attention."
-        />
-        <label className="field-label">
-          Source
-          <select
-            value={sourceScope}
-            onChange={(event) => setSourceScope(event.target.value as QuerySourceScope)}
-          >
-            <option value="all">All sources</option>
-            <option value="current_repo">Current repo</option>
-            <option value="real_github">Real GitHub</option>
-            {demoEnabled && !hideDemoData ? <option value="demo">Demo data</option> : null}
-          </select>
-        </label>
-        <div className="action-bar">
-          <button className="primary-button" onClick={() => void askMemory()} disabled={isAsking}>
-            Ask SignalNerve
-          </button>
-          {demoEnabled ? (
-            <button
-              className="secondary-button"
-              onClick={() => void seedAndAsk(question)}
-              disabled={isAsking}
-            >
-              Load sample answer
-            </button>
-          ) : null}
-        </div>
-        <div className="example-list">
-          {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions].map((example) => (
-            <button
-              className="text-button"
-              key={example}
-              onClick={() => void seedAndAsk(example)}
-              disabled={isAsking}
-            >
+      <aside className="panel ask-history">
+        <span className="eyebrow">Conversation</span>
+        <h2>Ask with evidence</h2>
+        <div className="mini-list">
+          {(history.length ? history : exampleQuestions.slice(0, 4)).map((example) => (
+            <button className="text-button" key={example} onClick={() => void seedAndAsk(example)}>
               {example}
             </button>
           ))}
         </div>
-      </div>
+      </aside>
 
-      <div className="panel">
-        <div className="row-between">
-          <h2>Answer</h2>
+      <div className="ask-chat">
+        <div className="panel ask-composer">
+          <div className="row-between">
+            <div>
+              <span className="eyebrow">Command</span>
+              <h2>Ask SignalNerve anything about your company.</h2>
+            </div>
+            <label className="source-selector">
+              <span>Source</span>
+              <select
+                value={sourceScope}
+                onChange={(event) => setSourceScope(event.target.value as QuerySourceScope)}
+              >
+                <option value="all">All sources</option>
+                <option value="current_repo">Current repo</option>
+                <option value="real_github">Real GitHub</option>
+                {demoEnabled && !hideDemoData ? <option value="demo">Demo data</option> : null}
+              </select>
+            </label>
+          </div>
+          <CommandInput
+            value={question}
+            onChange={setQuestion}
+            placeholder="Ask what changed, what is blocked, or what needs attention."
+          />
+          <div className="action-bar">
+            <button className="primary-button" onClick={() => void askMemory()} disabled={isAsking}>
+              Ask SignalNerve
+            </button>
+            {demoEnabled ? (
+              <button
+                className="secondary-button"
+                onClick={() => void seedAndAsk(question)}
+                disabled={isAsking}
+              >
+                Load sample answer
+              </button>
+            ) : null}
+          </div>
+          <div className="suggestion-strip">
+            {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions]
+              .slice(0, 6)
+              .map((example) => (
+                <button
+                  className="text-button"
+                  key={example}
+                  onClick={() => void seedAndAsk(example)}
+                  disabled={isAsking}
+                >
+                  {example}
+                </button>
+              ))}
+          </div>
+        </div>
+
+        <div className="panel answer-panel">
           <div className="button-row">
             {result?.sourceScopeLabel ? <EvidenceChip label={result.sourceScopeLabel} /> : null}
             {connectedRepo ? <EvidenceChip label={connectedRepo} /> : null}
             {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
           </div>
-        </div>
-        {banner ? (
-          <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
-        ) : null}
-        {isAsking ? <LoadingState label="Reading evidence" /> : null}
-        {errorMessage ? (
-          <EmptyState title="Unable to answer" body={errorMessage} />
-        ) : result ? (
-          <>
-            <p className="answer-text">{result.answer}</p>
-            <details className="disclosure">
-              <summary>Evidence details</summary>
-              <p className="muted">{result.evidenceLabel}</p>
-            </details>
-            {result.relatedActions?.length ? (
-              <RelatedList title="Related actions">
-                {result.relatedActions.map((action) => (
-                  <a className="citation" href={`/actions/${action.id}`} key={action.id}>
-                    <strong>{action.title}</strong>
-                    <span>{action.status}</span>
-                  </a>
-                ))}
-              </RelatedList>
-            ) : null}
-            {result.relatedAlerts?.length ? (
-              <RelatedList title="Related alerts">
-                {result.relatedAlerts.map((alert) => (
-                  <a className="citation" href={`/alerts/${alert.id}`} key={alert.id}>
-                    <strong>{alert.title}</strong>
-                    <span>{alert.severity}</span>
-                  </a>
-                ))}
-              </RelatedList>
-            ) : null}
-            {result.relatedRisks?.length ? (
-              <RelatedList title="Related risks">
-                {result.relatedRisks.map((risk) => (
-                  <div className="citation" key={risk.id}>
-                    <strong>
-                      {risk.subjectName}: {risk.level}
-                    </strong>
-                    <span>{risk.reason}</span>
-                  </div>
-                ))}
-              </RelatedList>
-            ) : null}
-            <div className="citation-list">
-              {result.citations.map((citation, index) => (
-                <a
-                  className="citation"
-                  href={citation.url}
-                  key={`${citation.artifactId}-${citation.chunkId ?? "artifact"}-${index}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <strong>
-                    {citation.sourceType}: {citation.title}
-                  </strong>
-                  <span>{citation.quote}</span>
+          {banner ? (
+            <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
+          ) : null}
+          {isAsking ? <LoadingState label="Reading evidence" /> : null}
+          {errorMessage ? (
+            <EmptyState title="Unable to answer" body={errorMessage} />
+          ) : result ? (
+            <>
+              <div className="message-row user-message">
+                <p>{result.question}</p>
+              </div>
+              <div className="message-row assistant-message">
+                <p className="answer-text">{result.answer}</p>
+              </div>
+              {result.confidence === "insufficient" ? (
+                <a className="secondary-button compact-button evidence-cta" href="/sources">
+                  Resync repo content
                 </a>
-              ))}
-            </div>
-          </>
-        ) : (
-          <EmptyState
-            title="Ask your first operating question"
-            body="Ask SignalNerve what changed, what is blocked, or what needs attention."
-          />
-        )}
+              ) : null}
+              <details className="disclosure">
+                <summary>Evidence details</summary>
+                <p className="muted">{result.evidenceLabel}</p>
+              </details>
+              {result.relatedActions?.length ? (
+                <RelatedList title="Related actions">
+                  {result.relatedActions.map((action) => (
+                    <a className="citation" href={`/actions/${action.id}`} key={action.id}>
+                      <strong>{action.title}</strong>
+                      <span>{action.status}</span>
+                    </a>
+                  ))}
+                </RelatedList>
+              ) : null}
+              {result.relatedAlerts?.length ? (
+                <RelatedList title="Related alerts">
+                  {result.relatedAlerts.map((alert) => (
+                    <a className="citation" href={`/alerts/${alert.id}`} key={alert.id}>
+                      <strong>{alert.title}</strong>
+                      <span>{alert.severity}</span>
+                    </a>
+                  ))}
+                </RelatedList>
+              ) : null}
+              {result.relatedRisks?.length ? (
+                <RelatedList title="Related risks">
+                  {result.relatedRisks.map((risk) => (
+                    <div className="citation" key={risk.id}>
+                      <strong>
+                        {risk.subjectName}: {risk.level}
+                      </strong>
+                      <span>{risk.reason}</span>
+                    </div>
+                  ))}
+                </RelatedList>
+              ) : null}
+              <RelatedList title="Citations">
+                {result.citations.map((citation, index) => (
+                  <a
+                    className="citation evidence-card"
+                    href={citation.url}
+                    key={`${citation.artifactId}-${citation.chunkId ?? "artifact"}-${index}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <EvidenceChip label={citation.sourceType} />
+                    <strong>{citation.title}</strong>
+                    <span>{citation.quote}</span>
+                  </a>
+                ))}
+              </RelatedList>
+            </>
+          ) : (
+            <EmptyState
+              title="Ask your first operating question"
+              body="Ask SignalNerve what changed, what is blocked, or what needs attention."
+            />
+          )}
+        </div>
       </div>
     </section>
   );
