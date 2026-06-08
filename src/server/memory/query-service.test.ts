@@ -526,9 +526,80 @@ describe("company memory query service", () => {
       question: "What changed this week?",
     });
 
-    expect(result.sourceScope).toBe("real_github");
+    expect(result.sourceScope).toBe("all_real");
     expect(result.retrievedEvidence).toHaveLength(0);
     expect(result.citations).toHaveLength(0);
+  });
+
+  it("answers Slack communication questions from real Slack artifacts and ignores demo data", async () => {
+    process.env.HIDE_DEMO_DATA_FROM_ASK = "true";
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_slack_blocker",
+        "SLACK",
+        "#engineering: API rollout blocker",
+        "engineering-lead: Blocker this week: API rollout is stuck on rate limit handling. Decision: keep rollout paused until retry telemetry lands.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          sourceProvider: "Slack",
+          artifactKind: "slack_thread",
+          workspaceName: "SignalNerve",
+          channelName: "engineering",
+        },
+      ),
+      artifact(
+        "artifact_demo_slack_noise",
+        "SLACK",
+        "Demo blocker",
+        "Demo data says a fake customer blocker appeared.",
+        { dataMode: "demo" },
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: "What blockers came up this week?",
+    });
+
+    expect(result.sourceScope).toBe("all_real");
+    expect(result.citations.length).toBeGreaterThan(0);
+    expect(result.citations.every((citation) => citation.sourceType === "SLACK")).toBe(true);
+    expect(
+      result.retrievedEvidence.every((item) => item.artifact.metadata.dataMode === "real"),
+    ).toBe(true);
+    expect(result.answer).not.toContain("fake customer");
   });
 });
 

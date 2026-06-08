@@ -12,7 +12,7 @@ export default function CommandCenterPage() {
         title="What needs attention right now?"
         description="Risks, approvals, source status, and recent activity in one operating view."
       />
-      <CommandCenter demoEnabled={flags.demoMode} />
+      <CommandCenter demoEnabled={flags.demoMode} hideDemoDataFromAsk={flags.hideDemoDataFromAsk} />
     </PageContent>
   );
 }

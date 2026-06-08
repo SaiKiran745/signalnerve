@@ -19,7 +19,14 @@ const primaryNavigation = [
   { href: "/settings", label: "Settings" },
 ] satisfies Array<{ href: Route; label: string }>;
 
-const secondaryNavigation = [] satisfies Array<{ href: Route; label: string }>;
+const secondaryNavigation = [
+  { href: "/memory", label: "Memory" },
+  { href: "/graph", label: "Graph" },
+  { href: "/activity", label: "Activity" },
+  { href: "/trust", label: "Trust" },
+  { href: "/qa", label: "QA" },
+  { href: "/proof", label: "Proof" },
+] satisfies Array<{ href: Route; label: string }>;
 
 export default function RootLayout({
   children,
@@ -28,13 +35,7 @@ export default function RootLayout({
 }>) {
   const flags = getFeatureFlags();
   const developerNavigation = [
-    ...(flags.demoMode || flags.developerStatus
-      ? [
-          { href: "/demo" as Route, label: "Demo" },
-          { href: "/proof" as Route, label: "Proof" },
-          { href: "/qa" as Route, label: "QA" },
-        ]
-      : []),
+    ...(flags.demoMode || flags.developerStatus ? [{ href: "/demo" as Route, label: "Demo" }] : []),
     ...(flags.developerStatus
       ? [
           { href: "/pitch" as Route, label: "Pitch" },

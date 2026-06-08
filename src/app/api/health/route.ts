@@ -3,6 +3,10 @@ import { getAuthPasswordReadiness } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getStorageRuntime } from "@/server/runtime/storage-mode";
+import {
+  integrationSecretKeyConfigured,
+  integrationSecretWarnings,
+} from "@/server/security/integration-secrets";
 
 export async function GET() {
   let database = "not_configured";
@@ -23,6 +27,7 @@ export async function GET() {
     NEXT_PUBLIC_APP_URL: Boolean(process.env.NEXT_PUBLIC_APP_URL),
   };
   const realDataIngestionEnabled = process.env.ALLOW_REAL_GITHUB_INGESTION === "true";
+  const realSlackIngestionEnabled = process.env.ALLOW_REAL_SLACK_INGESTION === "true";
   const storage = getStorageRuntime();
   const flags = getFeatureFlags();
   const authPassword = getAuthPasswordReadiness();
@@ -36,7 +41,7 @@ export async function GET() {
     realDataIngestionEnabled
       ? "Real GitHub ingestion is enabled. Use only read-only, single-repo tokens."
       : "",
-    "GitHub token storage is plaintext until encrypted secrets are implemented.",
+    ...integrationSecretWarnings(),
     "Source data encryption is limited to database/provider defaults.",
     aiProvider === "openai" && !process.env.OPENAI_API_KEY
       ? "AI_PROVIDER is openai but OPENAI_API_KEY is missing; mock fallback will be used."
@@ -47,7 +52,7 @@ export async function GET() {
     ok: true,
     service: "signalnerve",
     appStatus: "ok",
-    phase: "8E",
+    phase: "9A",
     database,
     storage,
     authMode: process.env.AUTH_MODE ?? "demo",
@@ -64,14 +69,17 @@ export async function GET() {
     },
     integrationMode: {
       github: realDataIngestionEnabled || process.env.GITHUB_SYNC_TOKEN ? "real-ready" : "demo",
-      slack: "coming-soon",
+      slack: realSlackIngestionEnabled || process.env.SLACK_BOT_TOKEN ? "real-ready" : "disabled",
       linearJira: "coming-soon",
       notion: "coming-soon",
     },
     realDataIngestion: {
       enabled: realDataIngestionEnabled,
+      slackEnabled: realSlackIngestionEnabled,
       githubTokenConfigured: Boolean(process.env.GITHUB_SYNC_TOKEN),
-      plaintextTokenStorageWarning: true,
+      slackTokenConfigured: Boolean(process.env.SLACK_BOT_TOKEN),
+      integrationSecretKeyConfigured: integrationSecretKeyConfigured(),
+      plaintextTokenStorageWarning: !integrationSecretKeyConfigured(),
     },
     requiredEnv,
     featureFlags: {
@@ -95,6 +103,7 @@ export async function GET() {
         authPassword.ready,
       appUrlConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL),
       realGitHubIngestionEnabled: realDataIngestionEnabled,
+      realSlackIngestionEnabled: realSlackIngestionEnabled,
       aiReady,
       demoModeEnabled: flags.demoMode,
       developerStatusEnabled: flags.developerStatus,
@@ -114,6 +123,8 @@ export async function GET() {
         authSessionSecretSet: Boolean(process.env.AUTH_SESSION_SECRET),
         appUrlConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL),
         realGitHubIngestionEnabled: realDataIngestionEnabled,
+        realSlackIngestionEnabled: realSlackIngestionEnabled,
+        integrationSecretKeyConfigured: integrationSecretKeyConfigured(),
         aiProviderConfigured: aiReady,
         defaultDevPasswordNotUsed: !authPassword.isDefault,
         demoDataHiddenFromAsk: flags.hideDemoDataFromAsk,

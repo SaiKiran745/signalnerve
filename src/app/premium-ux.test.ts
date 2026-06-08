@@ -81,6 +81,18 @@ describe("premium production UX", () => {
     expect(layout).toContain("Command Center");
     expect(commandCenter).toContain("Company Health Score");
     expect(commandCenter).toContain("Recommended next actions");
+    expect(commandCenter).toContain('title="Memory"');
+    expect(commandCenter).toContain('href="/memory"');
+    expect(commandCenter).toContain('title="Intelligence"');
+    expect(commandCenter).toContain('href="/intelligence"');
+    expect(commandCenter).toContain('title="Actions"');
+    expect(commandCenter).toContain('href="/actions"');
+    expect(commandCenter).toContain('title="Workflows"');
+    expect(commandCenter).toContain('href="/workflows"');
+    expect(commandCenter).toContain("Explore company context");
+    expect(commandCenter).toContain("See relationships between work, decisions, people, and code.");
+    expect(commandCenter).toContain("Review audit trail and system activity.");
+    expect(commandCenter).toContain("No real actions yet");
     expect(layout).not.toContain("storage mode");
     expect(layout).not.toContain("Postgres persistence active");
   });
@@ -125,9 +137,15 @@ describe("premium production UX", () => {
     expect(sources).toContain("Ask about this repo");
     expect(sources).toContain("Security details");
     expect(sources).toContain("Use owner/repo format, for example SaiKiran745/signalnerve.");
+    expect(sources).toContain("Slack read-only setup");
+    expect(sources).toContain("Sync Slack messages");
+    expect(sources).toContain("Ask about Slack");
+    expect(sources).toContain("What blockers came up this week?");
     expect(read("src/components/ask-company-memory.tsx")).toContain("What changed this week?");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Current repo");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Real GitHub");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("All real sources");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("Real Slack");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Sync repo overview");
     expect(read("src/components/ask-company-memory.tsx")).toContain(
       "Sync issues and pull requests",
@@ -140,7 +158,8 @@ describe("premium production UX", () => {
     const qa = read("src/app/qa/page.tsx");
 
     expect(qa).toContain("Real GitHub artifacts");
-    expect(qa).toContain("Demo GitHub artifacts");
+    expect(qa).toContain("Real Slack artifacts");
+    expect(qa).toContain("Slack readiness");
     expect(qa).toContain("Ask can use real GitHub");
     expect(qa).toContain("Walkthrough readiness checklist");
     expect(qa).toContain("Ask verification");
@@ -177,6 +196,8 @@ describe("premium production UX", () => {
     const trust = read("src/app/trust/page.tsx");
 
     expect(trust).toContain("Source access is controlled by you");
+    expect(trust).toContain("Encrypted integration tokens");
+    expect(trust).toContain("GitHub or Slack");
     expect(trust).toContain("Evidence-backed answers");
     expect(trust).toContain("Human approval");
     expect(trust).toContain("Audit trail");
@@ -193,6 +214,9 @@ describe("premium production UX", () => {
     expect(env).toContain("ENABLE_PUBLIC_LANDING");
     expect(env).toContain("ENABLE_MOCK_ACTIONS");
     expect(env).toContain("HIDE_DEMO_DATA_FROM_ASK");
+    expect(env).toContain("INTEGRATION_SECRET_KEY");
+    expect(env).toContain("ALLOW_REAL_SLACK_INGESTION");
+    expect(env).toContain("SLACK_BOT_TOKEN");
     expect(env).toContain("NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL");
     expect(env).toContain("NEXT_PUBLIC_DEFAULT_WORKSPACE_ID");
     expect(env).toContain("NEXT_PUBLIC_DEFAULT_ROLE");
@@ -200,6 +224,7 @@ describe("premium production UX", () => {
 
   it("keeps authenticated primary navigation focused", () => {
     const layout = read("src/app/layout.tsx");
+    const premiumUi = read("src/components/premium-ui.tsx");
     const primaryBlock = layout.slice(
       layout.indexOf("const primaryNavigation"),
       layout.indexOf("const secondaryNavigation"),
@@ -214,9 +239,33 @@ describe("premium production UX", () => {
       layout.indexOf("const secondaryNavigation"),
       layout.indexOf("export default function RootLayout"),
     );
-    for (const route of ["Memory", "Graph", "Activity", "Trust", "Demo", "Proof", "QA"]) {
-      expect(secondaryBlock).not.toContain(`label: "${route}"`);
+    for (const route of ["Memory", "Graph", "Activity", "Trust", "QA", "Proof"]) {
+      expect(secondaryBlock).toContain(`label: "${route}"`);
     }
+    expect(secondaryBlock).not.toContain('label: "Demo"');
+    expect(premiumUi).toContain('aria-label="Explore"');
+    expect(premiumUi).toContain("Founder tools");
+  });
+
+  it("keeps demo navigation behind feature flags", () => {
+    const layout = read("src/app/layout.tsx");
+    const developerBlock = layout.slice(
+      layout.indexOf("const developerNavigation"),
+      layout.indexOf("return ("),
+    );
+
+    expect(developerBlock).toContain("flags.demoMode || flags.developerStatus");
+    expect(developerBlock).toContain('label: "Demo"');
+    expect(developerBlock).not.toContain('label: "Login"');
+  });
+
+  it("hides demo adapter actions from production command center recommendations", () => {
+    const commandCenter = read("src/components/command-center.tsx");
+
+    expect(commandCenter).toContain("hideDemoDataFromAsk");
+    expect(commandCenter).toContain("target.endsWith");
+    expect(commandCenter).toContain("No real actions yet");
+    expect(commandCenter).not.toContain("[linear-demo]");
   });
 
   it("keeps proof checklist aligned to the recording walkthrough", () => {
@@ -244,5 +293,23 @@ describe("premium production UX", () => {
     expect(css).toContain(".login-layout");
     expect(css).toContain("grid-template-columns: 1fr");
     expect(css).toContain(".hero-panel h1");
+  });
+
+  it("keeps secondary product pages available", () => {
+    const pages = [
+      ["src/app/memory/page.tsx", "Browse captured company knowledge."],
+      [
+        "src/app/graph/page.tsx",
+        "Explore relationships between people, work, decisions, and code.",
+      ],
+      ["src/app/activity/page.tsx", "Activity"],
+      ["src/app/trust/page.tsx", "Understand how SignalNerve protects data."],
+      ["src/app/qa/page.tsx", "Real Workspace QA"],
+      ["src/app/proof/page.tsx", "YC and design partner recording checklist"],
+    ] as const;
+
+    for (const [file, marker] of pages) {
+      expect(read(file)).toContain(marker);
+    }
   });
 });

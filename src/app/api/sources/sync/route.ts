@@ -44,5 +44,11 @@ function safeSourceError(message: string) {
   if (message.includes("lacks read access") || message.includes("403")) {
     return "Your token may not include this repository or required read permissions.";
   }
+  if (message.includes("Slack is not connected")) {
+    return "Slack is not connected yet. Connect Slack to sync messages.";
+  }
+  if (message.includes("Slack token")) {
+    return "Slack token is invalid or missing required read permissions.";
+  }
   return "Source sync failed. Please check the connection and try again.";
 }

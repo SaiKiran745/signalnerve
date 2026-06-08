@@ -6,11 +6,15 @@ import { getStorageRuntime } from "@/server/runtime/storage-mode";
 const trustCards = [
   {
     title: "Read-only first",
-    body: "SignalNerve starts by reading connected work sources. It does not write to GitHub in the current real-source flow.",
+    body: "SignalNerve starts by reading connected work sources. It does not write to GitHub or Slack in the current real-source flow.",
   },
   {
     title: "Source access is controlled by you",
-    body: "Customers choose which sources and repositories to connect, and can disconnect imported GitHub data from the workspace.",
+    body: "Customers choose which sources, repositories, and Slack channels to connect, and can disconnect imported data from the workspace.",
+  },
+  {
+    title: "Encrypted integration tokens",
+    body: "Real integration tokens are encrypted server-side when INTEGRATION_SECRET_KEY is configured and are never returned to the browser.",
   },
   {
     title: "Evidence-backed answers",
@@ -26,7 +30,7 @@ const trustCards = [
   },
   {
     title: "Data deletion",
-    body: "Connected GitHub data can be disconnected and removed for the current workspace.",
+    body: "Connected GitHub and Slack data can be disconnected and removed for the current workspace.",
   },
   {
     title: "Current limitations",
@@ -60,9 +64,9 @@ export default function TrustPage() {
         <details className="disclosure">
           <summary>What SignalNerve ingests</summary>
           <p>
-            Configured sources can ingest normalized work artifacts such as issues, pull requests,
-            comments, labels, authors, assignees, URLs, and meeting or ticket content when
-            connected.
+            Configured sources can ingest normalized work artifacts such as GitHub issues, pull
+            requests, comments, labels, authors, assignees, URLs, Slack channel messages, and Slack
+            thread replies when connected.
           </p>
         </details>
         <details className="disclosure">
@@ -75,8 +79,9 @@ export default function TrustPage() {
         <details className="disclosure">
           <summary>Token and encryption limitations</summary>
           <p>
-            Use scoped, read-only tokens for real source setup. Encrypted secret storage and
-            automated retention controls are still production-hardening work.
+            Use scoped, read-only tokens for real source setup. Integration tokens are encrypted
+            server-side when INTEGRATION_SECRET_KEY is configured. Automated retention controls are
+            still production-hardening work.
           </p>
         </details>
         {flags.developerStatus ? (

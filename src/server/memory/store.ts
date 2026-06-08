@@ -16,6 +16,7 @@ import type {
 } from "@/types/company-brain";
 import { can } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
+import { redactIntegrationConfig } from "@/server/security/integration-secrets";
 
 type MemoryState = {
   connections: SourceConnectionView[];
@@ -821,12 +822,7 @@ function jsonObject(value: unknown): Record<string, unknown> {
 }
 
 function redactConnectionConfig(value: unknown): Record<string, unknown> {
-  const config = jsonObject(value);
-  return {
-    ...config,
-    token: config.token ? "[redacted]" : undefined,
-    hasToken: Boolean(config.token || config.hasToken),
-  };
+  return redactIntegrationConfig(jsonObject(value));
 }
 
 function jsonArray(value: unknown): number[] {
@@ -839,7 +835,7 @@ function integrationMode(value: unknown): SourceConnectionView["integrationMode"
   const config = jsonObject(value);
 
   if (config.mode === "real") return "real";
-  if (config.mode === "real-ready" || config.token) return "real-ready";
+  if (config.mode === "real-ready" || config.token || config.encryptedToken) return "real-ready";
   return "demo";
 }
 

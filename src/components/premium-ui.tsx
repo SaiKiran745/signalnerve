@@ -48,16 +48,26 @@ export function TopBar({
     <div className="topbar">
       <span>Operating intelligence for your company</span>
       <div className="topbar-links">
-        {secondary.map((item) => (
-          <Link key={item.href} href={item.href}>
-            {item.label}
-          </Link>
-        ))}
-        {developer.map((item) => (
-          <Link key={item.href} href={item.href}>
-            {item.label}
-          </Link>
-        ))}
+        {secondary.length ? (
+          <div className="topbar-group" aria-label="Explore">
+            <span>Explore</span>
+            {secondary.map((item) => (
+              <Link key={item.href} href={item.href}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+        {developer.length ? (
+          <div className="topbar-group topbar-group-muted" aria-label="Founder tools">
+            <span>Founder tools</span>
+            {developer.map((item) => (
+              <Link key={item.href} href={item.href}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );

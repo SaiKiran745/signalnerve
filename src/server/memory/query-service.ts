@@ -20,13 +20,15 @@ export async function answerCompanyMemoryQuestion(params: {
   const flags = getFeatureFlags();
   const requestedSourceScope =
     flags.hideDemoDataFromAsk && (!params.sourceScope || params.sourceScope === "all")
-      ? "real_github"
+      ? "all_real"
       : (params.sourceScope ?? "all");
   const artifacts = await listArtifactsForUser(params.user);
   const githubState = await getGitHubSourceState(params.user, undefined, artifacts);
   const forceMemoryRetrieval =
     requestedSourceScope === "current_repo" ||
     requestedSourceScope === "real_github" ||
+    requestedSourceScope === "real_slack" ||
+    requestedSourceScope === "all_real" ||
     requestedSourceScope === "demo" ||
     shouldPreferRealGitHub(params.question, artifacts);
 
@@ -140,8 +142,10 @@ function sourceScopeLabel(sourceScope: QuerySourceScope, forcedRealGitHub: boole
 
   const labels: Record<QuerySourceScope, string> = {
     all: "All sources",
+    all_real: "All real sources",
     current_repo: "Current repo",
     real_github: "Real GitHub",
+    real_slack: "Real Slack",
     demo: "Demo data",
   };
 
@@ -154,7 +158,10 @@ function missingRealGitHubEvidenceMessage(
   evidenceCount: number,
   sourceScope: QuerySourceScope,
 ): string | undefined {
-  if (evidenceCount > 0 || !["current_repo", "real_github", "all"].includes(sourceScope)) {
+  if (
+    evidenceCount > 0 ||
+    !["current_repo", "real_github", "real_slack", "all_real", "all"].includes(sourceScope)
+  ) {
     return undefined;
   }
 
@@ -173,12 +180,25 @@ function missingRealGitHubEvidenceMessage(
     /\b(repo|repository|app|project|routes|route|source|files|contain|contains)\b/.test(
       normalizedQuestion,
     );
+  const asksForSlack =
+    /\b(slack|blocker|blockers|decision|decisions|discuss|discussing|team update|promise|promises|channel|thread|message|messages|pricing)\b/.test(
+      normalizedQuestion,
+    );
 
   const realGithubArtifacts = artifacts.filter(
     (artifact) =>
       artifact.sourceType === "GITHUB" &&
       (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real"),
   );
+  const realSlackArtifacts = artifacts.filter(
+    (artifact) =>
+      artifact.sourceType === "SLACK" &&
+      (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real"),
+  );
+
+  if ((sourceScope === "real_slack" || asksForSlack) && realSlackArtifacts.length === 0) {
+    return "Slack is not connected yet. Connect Slack to answer communication questions.";
+  }
 
   if (realGithubArtifacts.length > 0 && asksForStaleWork) {
     return "I do not have enough GitHub issue or pull request evidence to identify stale work. Sync issues and pull requests with updated dates enabled.";

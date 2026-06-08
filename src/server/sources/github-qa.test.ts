@@ -150,6 +150,37 @@ describe("GitHub real workspace QA", () => {
         ingestionStatus: "ingested",
         confidence: "high",
       },
+      {
+        id: "artifact_slack_blocker",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_slack",
+        sourceType: "SLACK",
+        externalId: "T123:C123:1780000000.000100",
+        title: "#engineering: API rollout blocker",
+        body: "Blocker this week: API rollout is stuck on rate limit handling.",
+        author: "U123",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://signalnerve.slack.com/archives/C123/p1780000000000100",
+        kind: "MESSAGE",
+        metadata: {
+          dataMode: "real",
+          integrationMode: "real",
+          sourceProvider: "Slack",
+          artifactKind: "slack_thread",
+          workspaceName: "SignalNerve",
+          workspaceId: "T123",
+          channelName: "engineering",
+          channelId: "C123",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
     ]);
     await replaceChunksForArtifacts(
       [
@@ -213,6 +244,12 @@ describe("GitHub real workspace QA", () => {
     expect(summary.graphExtraction.hasRun).toBe(false);
     expect(summary.realDataIntelligence.alertCount).toBe(0);
     expect(summary.sampleRealArtifacts[0]?.title).toBe("Export timeout");
+    expect(summary.slack.connected).toBe(false);
+    expect(summary.slack.workspaceName).toBe("SignalNerve");
+    expect(summary.slack.artifactCount).toBe(1);
+    expect(summary.slack.threadCount).toBe(1);
+    expect(summary.slack.askReady).toBe(true);
+    expect(summary.slack.sampleArtifacts[0]?.channel).toBe("engineering");
     expect(summary.askVerification).toHaveLength(5);
     expect(
       summary.askVerification.find((item) => item.question === "What does this repo contain?"),

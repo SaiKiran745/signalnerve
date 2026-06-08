@@ -2,6 +2,7 @@ import { PageContent, PageHeader } from "@/components/premium-ui";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getSettingsSummary } from "@/server/operating/service";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
+import { integrationSecretKeyConfigured } from "@/server/security/integration-secrets";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export default function SettingsPage() {
           <span className="source-type">Sources</span>
           <h2>Connected data</h2>
           <p>
-            Connect one read-only GitHub repository first. Demo data in Ask is{" "}
+            Connect read-only GitHub and Slack sources. Demo data in Ask is{" "}
             {flags.hideDemoDataFromAsk ? "hidden" : "available"}.
           </p>
         </article>
@@ -64,6 +65,10 @@ export default function SettingsPage() {
             <h2>Runtime details</h2>
             <h3>Production readiness checklist</h3>
             <dl className="metadata-list readiness-list">
+              <div>
+                <dt>Integration secret encryption</dt>
+                <dd>{integrationSecretKeyConfigured() ? "ready" : "needs attention"}</dd>
+              </div>
               {Object.entries(settings.productionReadiness).map(([key, value]) => (
                 <div key={key}>
                   <dt>{readinessLabel(key)}</dt>

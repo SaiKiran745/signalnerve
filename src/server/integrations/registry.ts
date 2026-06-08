@@ -3,9 +3,12 @@ import type { IntegrationAdapter } from "./adapter";
 import { DemoIntegrationAdapter } from "./demo-adapter-base";
 import { demoArtifactsBySource } from "./demo-data";
 import { GitHubIntegrationAdapter } from "./github-adapter";
+import { SlackIntegrationAdapter } from "./slack-adapter";
 
 const adapters: Record<SourceType, IntegrationAdapter> = {
-  SLACK: new DemoIntegrationAdapter("SLACK", demoArtifactsBySource.SLACK),
+  SLACK: process.env.SLACK_BOT_TOKEN
+    ? new SlackIntegrationAdapter()
+    : new DemoIntegrationAdapter("SLACK", demoArtifactsBySource.SLACK),
   GITHUB:
     process.env.GITHUB_SYNC_TOKEN && process.env.GITHUB_SYNC_REPOSITORIES
       ? new GitHubIntegrationAdapter()

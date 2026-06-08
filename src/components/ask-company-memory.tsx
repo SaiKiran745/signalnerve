@@ -32,6 +32,14 @@ const repoQuestions = [
   "What should engineering focus on?",
 ];
 
+const slackQuestions = [
+  "What blockers came up this week?",
+  "What did we decide about pricing?",
+  "What is the team discussing most?",
+  "What promises were made?",
+  "Which GitHub work is related to Slack discussions?",
+];
+
 export function AskCompanyMemory({
   demoEnabled = true,
   hideDemoData = false,
@@ -43,6 +51,8 @@ export function AskCompanyMemory({
   const [sourceScope, setSourceScope] = useState<QuerySourceScope>("all");
   const [connectedRepo, setConnectedRepo] = useState("");
   const [hasRealGitHub, setHasRealGitHub] = useState(false);
+  const [hasRealSlack, setHasRealSlack] = useState(false);
+  const [connectedSlackWorkspace, setConnectedSlackWorkspace] = useState("");
   const [result, setResult] = useState<MemoryQueryResult | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [isAsking, setIsAsking] = useState(false);
@@ -57,7 +67,12 @@ export function AskCompanyMemory({
     setQuestion(nextQuestion);
     setIsAsking(true);
     setErrorMessage("");
-    const nextSourceScope = effectiveSourceScope(nextQuestion, sourceScope, hasRealGitHub);
+    const nextSourceScope = effectiveSourceScope(
+      nextQuestion,
+      sourceScope,
+      hasRealGitHub,
+      hasRealSlack,
+    );
     setSourceScope(nextSourceScope);
     setBanner({
       tone: "info",
@@ -122,6 +137,12 @@ export function AskCompanyMemory({
           activeRepo?: string;
           artifactCount: number;
         };
+        slack?: {
+          connected: boolean;
+          workspaceName?: string;
+          artifactCount: number;
+          askReady: boolean;
+        };
       };
       const githubConnection = data.connections?.find(
         (connection) => connection.sourceType === "GITHUB",
@@ -135,6 +156,8 @@ export function AskCompanyMemory({
       setHasRealGitHub(
         Boolean(isReal && (data.github?.artifactCount || githubConnection?.artifactCount)),
       );
+      setHasRealSlack(Boolean(data.slack?.connected && data.slack.askReady));
+      setConnectedSlackWorkspace(data.slack?.workspaceName ?? "");
       if (isReal && (data.github?.artifactCount || githubConnection?.artifactCount)) {
         setSourceScope("current_repo");
       }
@@ -175,9 +198,11 @@ export function AskCompanyMemory({
                 value={sourceScope}
                 onChange={(event) => setSourceScope(event.target.value as QuerySourceScope)}
               >
-                <option value="all">All sources</option>
+                <option value="all_real">All real sources</option>
                 <option value="current_repo">Current repo</option>
                 <option value="real_github">Real GitHub</option>
+                <option value="real_slack">Real Slack</option>
+                {!hideDemoData ? <option value="all">All sources</option> : null}
                 {demoEnabled && !hideDemoData ? <option value="demo">Demo data</option> : null}
               </select>
             </label>
@@ -202,7 +227,11 @@ export function AskCompanyMemory({
             ) : null}
           </div>
           <div className="suggestion-strip">
-            {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions]
+            {[
+              ...(hasRealGitHub ? repoQuestions : []),
+              ...(hasRealSlack ? slackQuestions : []),
+              ...exampleQuestions,
+            ]
               .slice(0, 5)
               .map((example) => (
                 <button
@@ -218,7 +247,11 @@ export function AskCompanyMemory({
           <details className="disclosure">
             <summary>More prompts</summary>
             <div className="suggestion-strip">
-              {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions]
+              {[
+                ...(hasRealGitHub ? repoQuestions : []),
+                ...(hasRealSlack ? slackQuestions : []),
+                ...exampleQuestions,
+              ]
                 .slice(5)
                 .map((example) => (
                   <button
@@ -239,6 +272,7 @@ export function AskCompanyMemory({
             <div className="button-row">
               {result?.sourceScopeLabel ? <EvidenceChip label={result.sourceScopeLabel} /> : null}
               {connectedRepo ? <EvidenceChip label={connectedRepo} /> : null}
+              {connectedSlackWorkspace ? <EvidenceChip label={connectedSlackWorkspace} /> : null}
             </div>
             <div className="button-row">
               {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
@@ -368,18 +402,33 @@ function effectiveSourceScope(
   question: string,
   sourceScope: QuerySourceScope,
   hasRealGitHub: boolean,
+  hasRealSlack: boolean,
 ): QuerySourceScope {
-  if (sourceScope !== "all" || !hasRealGitHub) {
+  if (!["all", "all_real"].includes(sourceScope)) {
     return sourceScope;
   }
 
-  return isRepoQuestion(question) ? "current_repo" : sourceScope;
+  if (hasRealGitHub && isRepoQuestion(question)) {
+    return "current_repo";
+  }
+
+  if (hasRealSlack && isSlackQuestion(question)) {
+    return "real_slack";
+  }
+
+  return sourceScope === "all" ? "all_real" : sourceScope;
 }
 
 function isRepoQuestion(question: string) {
   const normalized = question.toLowerCase();
   return /\b(repo|repository|github|issue|issues|pr|prs|pull request|pull requests|code|stale|owner)\b/.test(
     normalized,
+  );
+}
+
+function isSlackQuestion(question: string) {
+  return /\b(slack|blocker|blockers|decision|decisions|discuss|discussing|team update|promise|promises|channel|thread|message|messages|pricing)\b/i.test(
+    question,
   );
 }
 

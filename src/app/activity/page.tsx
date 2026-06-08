@@ -1,3 +1,4 @@
+import { PageContent, PageHeader } from "@/components/premium-ui";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { listActivity } from "@/server/operating/service";
 
@@ -7,15 +8,12 @@ export default async function ActivityPage() {
   const events = await listActivity(getPlaceholderSession());
 
   return (
-    <>
-      <section className="page-header">
-        <span className="eyebrow">Activity</span>
-        <h1>System activity and audit trail</h1>
-        <p>
-          Review ingestion, query, graph extraction, report, alert, workflow, action, approval, and
-          execution events.
-        </p>
-      </section>
+    <PageContent>
+      <PageHeader
+        eyebrow="Activity"
+        title="Review audit trail and system activity."
+        description="See ingestion, queries, graph extraction, reports, alerts, workflows, approvals, and execution events."
+      />
       <section className="stack">
         <article className="panel">
           <h2>Recent audit events</h2>
@@ -32,6 +30,6 @@ export default async function ActivityPage() {
           </div>
         </article>
       </section>
-    </>
+    </PageContent>
   );
 }

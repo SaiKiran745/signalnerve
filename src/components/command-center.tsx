@@ -8,11 +8,18 @@ import {
   FeedbackBanner,
   InsightCard,
   LoadingState,
+  PageSection,
   TimelineItem,
 } from "@/components/premium-ui";
-import type { CommandCenterSummary } from "@/types/company-brain";
+import type { CommandCenterSummary, ProposedAction } from "@/types/company-brain";
 
-export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean }) {
+export function CommandCenter({
+  demoEnabled = true,
+  hideDemoDataFromAsk = false,
+}: {
+  demoEnabled?: boolean;
+  hideDemoDataFromAsk?: boolean;
+}) {
   const [summary, setSummary] = useState<CommandCenterSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
@@ -97,6 +104,14 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
     void load();
   }, []);
 
+  const realMode = !demoEnabled || hideDemoDataFromAsk;
+  const visiblePendingActions = realMode
+    ? (summary?.pendingActions ?? []).filter((action) => !isDemoAction(action))
+    : (summary?.pendingActions ?? []);
+  const visibleRecommendedActions = realMode
+    ? (summary?.recommendedNextActions ?? []).filter((action) => !isDemoAction(action))
+    : (summary?.recommendedNextActions ?? []);
+
   return (
     <section className="stack">
       {demoEnabled ? (
@@ -131,6 +146,7 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
       <div className="command-modules">
         <Module
           title="Memory"
+          body="Browse captured company knowledge."
           value={
             (summary?.recentDecisions.length ?? 0) +
             (summary?.blockedProjects.length ?? 0) +
@@ -141,12 +157,44 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
         />
         <Module
           title="Intelligence"
+          body="Review risks, alerts, and weekly intelligence."
           value={summary?.activeAlerts.length ?? 0}
           href="/intelligence"
         />
-        <Module title="Actions" value={summary?.pendingActions.length ?? 0} href="/actions" />
-        <Module title="Workflows" value={summary?.latestReport ? 1 : 0} href="/workflows" />
+        <Module
+          title="Actions"
+          body="Approve or reject recommended actions."
+          value={visiblePendingActions.length}
+          href="/actions"
+        />
+        <Module
+          title="Workflows"
+          body="Run operating workflows."
+          value={summary?.latestReport ? 1 : 0}
+          href="/workflows"
+        />
       </div>
+
+      <PageSection title="Explore company context">
+        <div className="command-modules context-modules">
+          <ContextCard title="Memory" body="Browse captured company knowledge." href="/memory" />
+          <ContextCard
+            title="Graph"
+            body="See relationships between work, decisions, people, and code."
+            href="/graph"
+          />
+          <ContextCard
+            title="Activity"
+            body="Review audit trail and system activity."
+            href="/activity"
+          />
+          <ContextCard
+            title="Trust"
+            body="Understand source access, citations, approvals, and deletion."
+            href="/trust"
+          />
+        </div>
+      </PageSection>
 
       <div className="detail-grid">
         <Panel title="Recent activity">
@@ -167,8 +215,8 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
         </Panel>
 
         <Panel title="Recommended next actions">
-          {(summary?.pendingActions ?? []).length ? (
-            (summary?.pendingActions ?? [])
+          {visibleRecommendedActions.length || visiblePendingActions.length ? (
+            (visibleRecommendedActions.length ? visibleRecommendedActions : visiblePendingActions)
               .slice(0, 3)
               .map((action) => (
                 <InsightCard
@@ -178,7 +226,7 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
                   key={action.id}
                 />
               ))
-          ) : (summary?.activeAlerts ?? []).length ? (
+          ) : !realMode && (summary?.activeAlerts ?? []).length ? (
             (summary?.activeAlerts ?? [])
               .slice(0, 3)
               .map((alert) => (
@@ -191,8 +239,17 @@ export function CommandCenter({ demoEnabled = true }: { demoEnabled?: boolean })
               ))
           ) : (
             <EmptyState
-              title="Your organization is clear"
-              body="Review intelligence when new work lands."
+              title={realMode ? "No real actions yet" : "Your organization is clear"}
+              body={
+                realMode
+                  ? "Connect sources and generate intelligence."
+                  : "Review intelligence when new work lands."
+              }
+              action={
+                <Link className="secondary-button" href={realMode ? "/sources" : "/intelligence"}>
+                  {realMode ? "Open sources" : "Review intelligence"}
+                </Link>
+              }
             />
           )}
         </Panel>
@@ -210,11 +267,41 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function Module({ title, value, href }: { title: string; value: number; href: string }) {
+function Module({
+  title,
+  body,
+  value,
+  href,
+}: {
+  title: string;
+  body: string;
+  value: number;
+  href: string;
+}) {
   return (
     <Link className="panel module-card" href={href as Route}>
       <span className="metric">{value}</span>
       <strong>{title}</strong>
+      <span>{body}</span>
     </Link>
+  );
+}
+
+function ContextCard({ title, body, href }: { title: string; body: string; href: string }) {
+  return (
+    <Link className="panel context-card" href={href as Route}>
+      <strong>{title}</strong>
+      <span>{body}</span>
+    </Link>
+  );
+}
+
+function isDemoAction(action: ProposedAction) {
+  const target = action.targetIntegration.toLowerCase();
+  return (
+    target.endsWith("-demo") ||
+    target.includes("demo") ||
+    action.title.toLowerCase().includes("[demo]") ||
+    action.previewOutput.toLowerCase().includes("[demo]")
   );
 }

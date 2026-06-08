@@ -93,8 +93,8 @@ export default async function QAPage() {
 
       <div className="dashboard-grid">
         <Metric label="Real GitHub artifacts" value={summary.realArtifactCount} />
+        <Metric label="Real Slack artifacts" value={summary.slack.artifactCount} />
         <Metric label="Repo overview artifacts" value={summary.repoOverviewArtifactCount} />
-        <Metric label="Demo GitHub artifacts" value={summary.demoArtifactCount} />
       </div>
 
       <div className="detail-grid">
@@ -156,6 +156,47 @@ export default async function QAPage() {
             <Row label="package.json ingested" value={summary.packageJsonIngested ? "yes" : "no"} />
             <Row label="App/source summaries" value={summary.appSourceSummaryCount} />
           </dl>
+        </article>
+      </div>
+
+      <div className="detail-grid">
+        <article className="panel">
+          <h2>Slack readiness</h2>
+          <dl className="metadata-list">
+            <Row label="Connected" value={summary.slack.connected ? "yes" : "no"} />
+            <Row label="Workspace" value={summary.slack.workspaceName ?? "Not connected"} />
+            <Row
+              label="Selected channels"
+              value={
+                summary.slack.selectedChannels.length
+                  ? summary.slack.selectedChannels.join(", ")
+                  : "None"
+              }
+            />
+            <Row label="Messages synced" value={summary.slack.messageCount} />
+            <Row label="Threads synced" value={summary.slack.threadCount} />
+            <Row label="Ask ready" value={summary.slack.askReady ? "yes" : "no"} />
+            <Row
+              label="Latest sync"
+              value={
+                summary.slack.lastSyncedAt
+                  ? new Date(summary.slack.lastSyncedAt).toLocaleString()
+                  : "Never"
+              }
+            />
+          </dl>
+        </article>
+
+        <article className="panel">
+          <h2>Sample Slack artifacts</h2>
+          <div className="mini-list">
+            {summary.slack.sampleArtifacts.map((artifact) => (
+              <Link href={`/memory/${artifact.id}`} key={artifact.id}>
+                #{artifact.channel}: {artifact.title}
+              </Link>
+            ))}
+            {summary.slack.sampleArtifacts.length === 0 ? <p>Slack is not connected yet.</p> : null}
+          </div>
         </article>
       </div>
 

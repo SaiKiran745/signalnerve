@@ -5,6 +5,10 @@ import { requireScope } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
 import { GitHubIntegrationAdapter } from "@/server/integrations/github-adapter";
 import { getConnection } from "@/server/memory/store";
+import {
+  encryptedTokenConfig,
+  integrationSecretProductionReady,
+} from "@/server/security/integration-secrets";
 
 export type GitHubSetupInput = {
   token: string;
@@ -34,6 +38,14 @@ export async function setupGitHubSource(user: AuthenticatedUser, input: GitHubSe
     };
   }
 
+  if (!integrationSecretProductionReady()) {
+    return {
+      ok: false,
+      message: "INTEGRATION_SECRET_KEY is required before connecting real sources in production.",
+      repository: input.repository,
+    };
+  }
+
   const connection = await getConnection(user, "GITHUB");
   const syncScope = {
     includeIssues: input.includeIssues ?? true,
@@ -57,17 +69,13 @@ export async function setupGitHubSource(user: AuthenticatedUser, input: GitHubSe
     activeRepo: input.repository,
     owner,
     repo,
-    token: input.token,
-    hasToken: true,
-    tokenConfigured: true,
+    ...encryptedTokenConfig(input.token),
     lastConnectionTestAt,
     apiBaseUrl: input.apiBaseUrl || "https://api.github.com",
     syncScope,
     maxInitialSyncSize: syncScope.maxItems,
     permissionsWarning:
       "Use a fine-grained GitHub token with read-only access to Issues and Pull Requests.",
-    tokenStorageWarning:
-      "Plaintext GitHub token storage is unsafe for production. Use only controlled local/design-partner workspaces until encrypted secrets are added.",
     minimumScopes: ["Contents: read", "Issues: read", "Pull requests: read"],
   };
   const adapter = new GitHubIntegrationAdapter();
@@ -76,7 +84,7 @@ export async function setupGitHubSource(user: AuthenticatedUser, input: GitHubSe
     organizationId: user.organizationId,
     sourceType: "GITHUB",
     displayName: connection.displayName,
-    config,
+    config: { ...config, token: input.token },
   });
 
   await prisma.sourceConnection.updateMany({

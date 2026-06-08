@@ -189,6 +189,38 @@ a {
   gap: var(--space-sm);
 }
 
+.topbar-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.topbar-group > span {
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-weight: 700;
+  margin-right: 2px;
+  text-transform: uppercase;
+}
+
+.topbar-group a {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 7px 9px;
+}
+
+.topbar-group a:hover {
+  background: rgba(255, 252, 245, 0.07);
+  border-color: var(--line);
+}
+
+.topbar-group-muted {
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-sm);
+}
+
 .topbar-links a,
 .public-links a {
   border-radius: 999px;
@@ -1158,6 +1190,22 @@ textarea {
   display: grid;
   gap: var(--space-xs);
   min-height: 150px;
+}
+
+.module-card span:not(.metric),
+.context-card span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.context-modules {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.context-card {
+  display: grid;
+  gap: var(--space-xs);
+  min-height: 130px;
 }
 
 .ask-history {

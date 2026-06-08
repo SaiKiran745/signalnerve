@@ -238,6 +238,10 @@ function deterministicExtract(artifact: SourceArtifact): {
     addGitHubExtraction(artifact, nodes, edges, quote);
   }
 
+  if (artifact.sourceType === "SLACK" && artifact.metadata.dataMode === "real") {
+    addSlackExtraction(artifact, nodes, edges, quote);
+  }
+
   if (text.includes("Acme") || text.includes("CSV export")) {
     for (const customer of ["Acme", "Northstar", "Orbit"]) {
       if (text.includes(customer)) {
@@ -631,6 +635,119 @@ function addGitHubExtraction(
       quote: quote("decision"),
       confidence: 0.68,
       metadata: { source: "github-comment-or-body", realData: true },
+    });
+  }
+}
+
+function addSlackExtraction(
+  artifact: SourceArtifact,
+  nodes: NodeDraft[],
+  edges: EdgeDraft[],
+  quote: (needle: string) => string,
+): void {
+  const channelName =
+    typeof artifact.metadata.channelName === "string" ? artifact.metadata.channelName : "Slack";
+  const author =
+    typeof artifact.metadata.authorDisplayName === "string"
+      ? artifact.metadata.authorDisplayName
+      : artifact.author;
+  const artifactKind = String(artifact.metadata.artifactKind ?? "slack_message");
+  const text = `${artifact.title}\n${artifact.body}`;
+  const isDecision =
+    artifactKind === "slack_decision_candidate" || /\b(decision|decided|approved)\b/i.test(text);
+  const isBlocker =
+    artifactKind === "slack_blocker_candidate" || /\b(blocked|blocker|stuck|risk)\b/i.test(text);
+  const contextName = `#${channelName}`;
+
+  nodes.push({
+    type: "Document",
+    name: contextName,
+    quote: quote(channelName),
+    confidence: 0.78,
+    metadata: {
+      source: "slack-channel",
+      channelId: artifact.metadata.channelId,
+      channelName,
+      realData: true,
+    },
+  });
+
+  if (author) {
+    nodes.push({
+      type: "Person",
+      name: author,
+      quote: quote(author),
+      confidence: 0.74,
+      metadata: { source: "slack-author", realData: true },
+    });
+    edges.push({
+      type: "PERSON_MENTIONED_IN_ARTIFACT",
+      sourceType: "Person",
+      sourceName: author,
+      targetType: "Document",
+      targetName: contextName,
+      quote: quote(author),
+      confidence: 0.68,
+      metadata: { relationship: "posted_in_slack_channel" },
+    });
+  }
+
+  if (isDecision) {
+    const decisionName = `Decision discussed in #${channelName}`;
+    nodes.push({
+      type: "Decision",
+      name: decisionName,
+      quote: quote("decision"),
+      confidence: 0.7,
+      metadata: { source: "slack", realData: true, needsReview: true },
+    });
+    edges.push({
+      type: "MEETING_CREATED_DECISION",
+      sourceType: "Document",
+      sourceName: contextName,
+      targetType: "Decision",
+      targetName: decisionName,
+      quote: quote("decision"),
+      confidence: 0.62,
+      metadata: { relationship: "discussed_in_slack" },
+    });
+  }
+
+  if (isBlocker) {
+    const issueName = `Blocker discussed in #${channelName}`;
+    nodes.push({
+      type: "Issue",
+      name: issueName,
+      quote: quote("blocked"),
+      confidence: 0.72,
+      metadata: { source: "slack", realData: true, needsReview: true },
+    });
+    nodes.push({
+      type: "FollowUp",
+      name: `Follow up on ${issueName}`,
+      quote: quote("blocker"),
+      confidence: 0.64,
+      metadata: { source: "slack", realData: true },
+    });
+    edges.push({
+      type: "PROJECT_BLOCKED_BY_ISSUE",
+      sourceType: "Document",
+      sourceName: contextName,
+      targetType: "Issue",
+      targetName: issueName,
+      quote: quote("blocked"),
+      confidence: 0.64,
+      metadata: { relationship: "raised_in_slack" },
+    });
+    edges.push({
+      type: "FOLLOWUP_REQUIRED_FOR_CUSTOMER",
+      sourceType: "FollowUp",
+      sourceName: `Follow up on ${issueName}`,
+      targetType: "Issue",
+      targetName: issueName,
+      quote: quote("blocker"),
+      confidence: 0.58,
+      metadata: { relationship: "needs_owner_review" },
     });
   }
 }

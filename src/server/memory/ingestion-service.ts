@@ -5,6 +5,7 @@ import { recordAuditEvent } from "@/server/audit/audit-log";
 import { requireScope } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
 import { GitHubIntegrationAdapter } from "@/server/integrations/github-adapter";
+import { SlackIntegrationAdapter } from "@/server/integrations/slack-adapter";
 import { getIntegrationAdapter, listRegisteredAdapters } from "@/server/integrations/registry";
 import {
   getConnection,
@@ -13,6 +14,8 @@ import {
   replaceEmbeddingsForChunks,
   upsertArtifacts,
 } from "@/server/memory/store";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
+import { readServerIntegrationToken } from "@/server/security/integration-secrets";
 import { chunkArtifact } from "./chunking";
 
 export type IngestionSummary = {
@@ -28,17 +31,26 @@ export async function syncSource(params: {
   sourceType: SourceType;
 }): Promise<IngestionSummary> {
   requireScope(params.user, "sources:write");
+  const flags = getFeatureFlags();
 
   const connection = await getConnection(params.user, params.sourceType);
+  const serverToken = await readServerIntegrationToken({
+    connectionId: connection.id,
+    organizationId: params.user.organizationId,
+    provider: params.sourceType,
+    config: connection.metadata,
+    tokenEnvFallback:
+      params.sourceType === "GITHUB"
+        ? process.env.GITHUB_SYNC_TOKEN
+        : params.sourceType === "SLACK"
+          ? process.env.SLACK_BOT_TOKEN
+          : undefined,
+  });
   const githubConfig =
     connection.sourceType === "GITHUB"
       ? {
           ...connection.metadata,
-          token:
-            typeof connection.metadata.token === "string" &&
-            connection.metadata.token !== "[redacted]"
-              ? connection.metadata.token
-              : process.env.GITHUB_SYNC_TOKEN,
+          token: serverToken,
           repositories:
             Array.isArray(connection.metadata.repositories) &&
             connection.metadata.repositories.every((item) => typeof item === "string")
@@ -52,10 +64,23 @@ export async function syncSource(params: {
               : process.env.GITHUB_API_BASE_URL,
         }
       : connection.metadata;
+  const slackConfig =
+    connection.sourceType === "SLACK"
+      ? {
+          ...connection.metadata,
+          token: serverToken,
+        }
+      : connection.metadata;
   const adapter =
     params.sourceType === "GITHUB" && githubConfig.token
       ? new GitHubIntegrationAdapter()
-      : getIntegrationAdapter(params.sourceType);
+      : params.sourceType === "SLACK" && slackConfig.token
+        ? new SlackIntegrationAdapter()
+        : getIntegrationAdapter(params.sourceType);
+
+  if (params.sourceType === "SLACK" && !slackConfig.token && !flags.demoMode) {
+    throw new Error("Slack is not connected yet. Connect Slack before syncing messages.");
+  }
 
   await recordAuditEvent(params.user, {
     action: "SOURCE_SYNC_REQUESTED",
@@ -73,7 +98,12 @@ export async function syncSource(params: {
       organizationId: connection.organizationId,
       sourceType: connection.sourceType,
       displayName: connection.displayName,
-      config: githubConfig,
+      config:
+        params.sourceType === "GITHUB"
+          ? githubConfig
+          : params.sourceType === "SLACK"
+            ? slackConfig
+            : connection.metadata,
     });
   } catch (error) {
     if (process.env.MEMORY_REPOSITORY !== "file" && process.env.DATABASE_URL) {
@@ -82,8 +112,12 @@ export async function syncSource(params: {
         data: {
           status: "ERROR",
           config: {
-            ...githubConfig,
-            token: githubConfig.token,
+            ...(params.sourceType === "GITHUB"
+              ? githubConfig
+              : params.sourceType === "SLACK"
+                ? slackConfig
+                : connection.metadata),
+            token: undefined,
             lastError: error instanceof Error ? error.message : "Unknown sync error",
           } as Prisma.InputJsonObject,
         },

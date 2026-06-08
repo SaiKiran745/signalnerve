@@ -159,7 +159,13 @@ export type QueryEvidence = {
   score: number;
 };
 
-export type QuerySourceScope = "all" | "current_repo" | "real_github" | "demo";
+export type QuerySourceScope =
+  | "all"
+  | "all_real"
+  | "current_repo"
+  | "real_github"
+  | "real_slack"
+  | "demo";
 
 export type MemoryQueryResult = AiAnswer & {
   question: string;

@@ -23,6 +23,18 @@ type SourcesResponse = {
     tokenConfigured: boolean;
     syncScope: Record<string, unknown>;
   };
+  slack?: {
+    connected: boolean;
+    workspaceName?: string;
+    selectedChannels: string[];
+    lastSyncedAt?: string;
+    artifactCount: number;
+    messageCount: number;
+    threadCount: number;
+    askReady: boolean;
+    tokenConfigured: boolean;
+    syncScope: Record<string, unknown>;
+  };
 };
 
 type GitHubQASummary = {
@@ -33,6 +45,17 @@ type GitHubQASummary = {
   generatedOverviewIngested: boolean;
   appSourceSummaryCount: number;
   sampleRealArtifacts: Array<{ id: string; title: string; kind: string }>;
+  slack?: {
+    connected: boolean;
+    workspaceName?: string;
+    selectedChannels: string[];
+    artifactCount: number;
+    messageCount: number;
+    threadCount: number;
+    askReady: boolean;
+    lastSyncedAt?: string;
+    sampleArtifacts: Array<{ id: string; title: string; channel: string }>;
+  };
 };
 
 export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: boolean }) {
@@ -59,6 +82,11 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   const [githubDateFrom, setGithubDateFrom] = useState("");
   const [githubDateTo, setGithubDateTo] = useState("");
   const [githubMaxItems, setGithubMaxItems] = useState(50);
+  const [slackToken, setSlackToken] = useState("");
+  const [slackChannels, setSlackChannels] = useState("");
+  const [slackWindowDays, setSlackWindowDays] = useState(7);
+  const [slackMaxMessages, setSlackMaxMessages] = useState(50);
+  const [slackIncludeThreads, setSlackIncludeThreads] = useState(true);
 
   function hydrateScopeFromServer(syncScope?: Record<string, unknown>) {
     if (!syncScope) {
@@ -102,6 +130,7 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
         setGithubRepository(data.github.activeRepo);
       }
       hydrateScopeFromServer(data.github?.syncScope);
+      hydrateSlackScopeFromServer(data.slack?.syncScope, data.slack?.selectedChannels);
       await loadGitHubQa();
     } catch {
       setBanner({
@@ -111,6 +140,20 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
       });
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  function hydrateSlackScopeFromServer(
+    syncScope?: Record<string, unknown>,
+    selectedChannels?: string[],
+  ) {
+    if (selectedChannels?.length) {
+      setSlackChannels(selectedChannels.join(", "));
+    }
+    if (typeof syncScope?.windowDays === "number") setSlackWindowDays(syncScope.windowDays);
+    if (typeof syncScope?.maxMessages === "number") setSlackMaxMessages(syncScope.maxMessages);
+    if (typeof syncScope?.includeThreads === "boolean") {
+      setSlackIncludeThreads(syncScope.includeThreads);
     }
   }
 
@@ -317,6 +360,93 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
     }
   }
 
+  async function connectSlack() {
+    if (!slackToken.trim()) {
+      setBanner({
+        tone: "error",
+        title: "Slack token required",
+        body: "Use a read-only Slack bot token with channel history access.",
+      });
+      return;
+    }
+
+    setIsSyncing("SLACK_CONNECT");
+    setBanner({
+      tone: "info",
+      title: "Testing Slack access",
+      body: "Validating workspace and read-only channel access.",
+    });
+    try {
+      const response = await fetch("/api/sources/slack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: slackToken,
+          channelNames: parseChannels(slackChannels),
+          includeThreads: slackIncludeThreads,
+          windowDays: slackWindowDays,
+          maxMessages: slackMaxMessages,
+        }),
+      });
+      const data = (await response.json()) as { message?: string; error?: string };
+      if (response.status === 401) {
+        setBanner({ tone: "warning", title: "Please log in", body: "Sign in to connect Slack." });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({
+          tone: "error",
+          title: "Slack connection failed",
+          body: friendlySlackError(data.error ?? data.message ?? ""),
+        });
+        return;
+      }
+      const nextMessage = data.message ?? "Slack connected.";
+      setMessage(nextMessage);
+      setBanner({ tone: "success", title: "Slack connected", body: nextMessage });
+      await loadSources();
+    } catch {
+      setBanner({
+        tone: "error",
+        title: "Slack connection failed",
+        body: "Try again in a moment.",
+      });
+    } finally {
+      setIsSyncing(null);
+    }
+  }
+
+  async function disconnectSlack() {
+    setIsSyncing("SLACK_DISCONNECT");
+    try {
+      const response = await fetch("/api/sources/slack", { method: "DELETE" });
+      const data = (await response.json()) as { error?: string };
+      if (response.status === 401) {
+        setBanner({
+          tone: "warning",
+          title: "Please log in",
+          body: "Sign in to disconnect Slack.",
+        });
+        return;
+      }
+      if (!response.ok) {
+        setBanner({ tone: "error", title: "Disconnect failed", body: data.error });
+        return;
+      }
+      setMessage("Slack disconnected and imported Slack data removed.");
+      setBanner({
+        tone: "success",
+        title: "Slack disconnected",
+        body: "Imported Slack data was removed for this workspace.",
+      });
+      await loadSources();
+    } catch {
+      setBanner({ tone: "error", title: "Disconnect failed", body: "Try again in a moment." });
+    } finally {
+      setIsSyncing(null);
+    }
+  }
+
   useEffect(() => {
     void loadSources();
   }, []);
@@ -381,6 +511,24 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           onSyncOverview={() => void syncGithubOverview()}
           onDisconnect={() => void disconnectGithub()}
         />
+        <SlackCard
+          connection={connections.find((connection) => connection.sourceType === "SLACK")}
+          qaSummary={qaSummary}
+          disabled={Boolean(isSyncing)}
+          token={slackToken}
+          channels={slackChannels}
+          windowDays={slackWindowDays}
+          maxMessages={slackMaxMessages}
+          includeThreads={slackIncludeThreads}
+          onTokenChange={setSlackToken}
+          onChannelsChange={setSlackChannels}
+          onWindowDaysChange={setSlackWindowDays}
+          onMaxMessagesChange={setSlackMaxMessages}
+          onIncludeThreadsChange={setSlackIncludeThreads}
+          onConnect={() => void connectSlack()}
+          onSync={() => void syncSource("SLACK")}
+          onDisconnect={() => void disconnectSlack()}
+        />
       </div>
 
       {demoEnabled ? (
@@ -397,7 +545,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           </div>
           <div className="source-grid">
             {connections
-              .filter((connection) => connection.sourceType !== "GITHUB")
+              .filter(
+                (connection) =>
+                  connection.sourceType !== "GITHUB" && connection.sourceType !== "SLACK",
+              )
               .map((connection) => (
                 <SourceCard
                   connection={connection}
@@ -412,7 +563,7 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
 
       <h2>Coming soon</h2>
       <div className="source-grid">
-        {["Slack", "Linear/Jira", "Notion", "Meeting transcripts"].map((source) => (
+        {["Linear/Jira", "Notion", "Meeting transcripts", "Email/support"].map((source) => (
           <SourceStatusCard
             title={source}
             status="Coming soon"
@@ -727,6 +878,196 @@ function GitHubCard({
   );
 }
 
+function SlackCard({
+  connection,
+  qaSummary,
+  disabled,
+  token,
+  channels,
+  windowDays,
+  maxMessages,
+  includeThreads,
+  onTokenChange,
+  onChannelsChange,
+  onWindowDaysChange,
+  onMaxMessagesChange,
+  onIncludeThreadsChange,
+  onConnect,
+  onSync,
+  onDisconnect,
+}: {
+  connection?: SourceConnectionView;
+  qaSummary: GitHubQASummary | null;
+  disabled: boolean;
+  token: string;
+  channels: string;
+  windowDays: number;
+  maxMessages: number;
+  includeThreads: boolean;
+  onTokenChange: (value: string) => void;
+  onChannelsChange: (value: string) => void;
+  onWindowDaysChange: (value: number) => void;
+  onMaxMessagesChange: (value: number) => void;
+  onIncludeThreadsChange: (value: boolean) => void;
+  onConnect: () => void;
+  onSync: () => void;
+  onDisconnect: () => void;
+}) {
+  const slack = qaSummary?.slack;
+  const connected = Boolean(connection?.metadata.connected || slack?.connected);
+  const workspaceName =
+    typeof connection?.metadata.workspaceName === "string"
+      ? connection.metadata.workspaceName
+      : slack?.workspaceName;
+  const selectedChannels = slack?.selectedChannels.length
+    ? slack.selectedChannels
+    : Array.isArray(connection?.metadata.selectedChannels)
+      ? connection.metadata.selectedChannels.filter(
+          (item): item is string => typeof item === "string",
+        )
+      : [];
+
+  return (
+    <article className="panel github-setup-card">
+      <div className="github-setup-header">
+        <div>
+          <span className="eyebrow">Available now</span>
+          <h2>Slack read-only setup</h2>
+          <p>Connect selected public channels to capture decisions, blockers, and team updates.</p>
+        </div>
+        <span className="status-pill">{connected ? "connected" : "not connected"}</span>
+      </div>
+
+      <div className="github-flow">
+        <section className="setup-step">
+          <StepTitle step="1" title="Connect Slack" />
+          <div className="form-grid two-column">
+            <FormField label="Bot token">
+              <TextInput
+                type="password"
+                value={token}
+                onChange={(event) => onTokenChange(event.target.value)}
+                placeholder="xoxb-..."
+              />
+              <span className="field-help">Use read-only Slack bot scopes.</span>
+            </FormField>
+            <FormField label="Channels">
+              <TextInput
+                value={channels}
+                onChange={(event) => onChannelsChange(event.target.value)}
+                placeholder="engineering, product"
+              />
+              <span className="field-help">Comma-separated public channel names.</span>
+            </FormField>
+          </div>
+          <details className="disclosure">
+            <summary>Security details</summary>
+            <p>
+              SignalNerve reads channel metadata, recent messages, and thread replies. It does not
+              post messages, modify Slack data, create channels, or invite users.
+            </p>
+          </details>
+          <button className="primary-button" onClick={onConnect} disabled={disabled}>
+            Test connection
+          </button>
+        </section>
+
+        <section className="setup-step">
+          <StepTitle step="2" title="Choose sync scope" />
+          <div className="form-grid three-column">
+            <FormField label="Window">
+              <select
+                value={windowDays}
+                onChange={(event) => onWindowDaysChange(Number(event.target.value))}
+              >
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </select>
+            </FormField>
+            <FormField label="Max messages">
+              <TextInput
+                type="number"
+                min={1}
+                max={200}
+                value={maxMessages}
+                onChange={(event) => onMaxMessagesChange(Number(event.target.value))}
+              />
+            </FormField>
+            <FormField label="Threads">
+              <label className="scope-option">
+                <input
+                  type="checkbox"
+                  checked={includeThreads}
+                  onChange={(event) => onIncludeThreadsChange(event.target.checked)}
+                />
+                <span>Include thread replies</span>
+              </label>
+            </FormField>
+          </div>
+        </section>
+
+        <section className="setup-step">
+          <StepTitle step="3" title="Sync messages" />
+          <dl className="metadata-list repo-summary">
+            <div>
+              <dt>Workspace</dt>
+              <dd>{workspaceName || "Not connected"}</dd>
+            </div>
+            <div>
+              <dt>Channels</dt>
+              <dd>{selectedChannels.length ? selectedChannels.join(", ") : "Not selected"}</dd>
+            </div>
+            <div>
+              <dt>Last synced</dt>
+              <dd>
+                {connection?.lastSyncedAt
+                  ? new Date(connection.lastSyncedAt).toLocaleString()
+                  : "Never"}
+              </dd>
+            </div>
+            <div>
+              <dt>Messages / threads</dt>
+              <dd>
+                {slack?.messageCount ?? 0} / {slack?.threadCount ?? 0}
+              </dd>
+            </div>
+          </dl>
+          {connection?.lastError ? (
+            <p className="error-text">{friendlySlackError(connection.lastError)}</p>
+          ) : null}
+          <div className="action-bar aligned-actions">
+            <button className="primary-button" onClick={onSync} disabled={disabled}>
+              {disabled ? "Working..." : "Sync Slack messages"}
+            </button>
+            <button className="secondary-button" onClick={onDisconnect} disabled={disabled}>
+              Disconnect/delete
+            </button>
+          </div>
+        </section>
+
+        <section className="setup-step">
+          <StepTitle step="4" title="Review and ask" />
+          <span className="status-pill">{slack?.askReady ? "Ask ready" : "Not ready"}</span>
+          <div className="mini-list">
+            <span>What blockers came up this week?</span>
+            <span>What did we decide?</span>
+            <span>What is the team discussing most?</span>
+          </div>
+          <div className="button-row">
+            <Link className="secondary-button compact-button" href="/qa">
+              Review QA
+            </Link>
+            <Link className="primary-button compact-button" href="/ask">
+              Ask about Slack
+            </Link>
+          </div>
+        </section>
+      </div>
+    </article>
+  );
+}
+
 function StepTitle({ step, title }: { step: string; title: string }) {
   return (
     <div className="step-title">
@@ -789,4 +1130,27 @@ function friendlyGitHubError(message: string) {
   }
 
   return message || "GitHub could not complete this request.";
+}
+
+function parseChannels(value: string) {
+  return value
+    .split(",")
+    .map((item) => item.trim().replace(/^#/, ""))
+    .filter(Boolean);
+}
+
+function friendlySlackError(message: string) {
+  if (message.includes("invalid") || message.includes("auth")) {
+    return "Slack token is invalid or missing required read permissions.";
+  }
+
+  if (message.includes("scope")) {
+    return "Slack token is missing read-only channel/message scopes.";
+  }
+
+  if (message.includes("channel")) {
+    return "Slack channel not found or token does not have access.";
+  }
+
+  return message || "Slack could not complete this request.";
 }

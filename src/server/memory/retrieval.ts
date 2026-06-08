@@ -208,6 +208,15 @@ function sourceTypeBoost(sourceType: string, question: string): number {
     return 1;
   }
 
+  if (
+    /\b(slack|blocker|blockers|decision|decisions|discuss|discussing|team update|promise|promises|channel|thread|message|messages|pricing)\b/.test(
+      normalized,
+    ) &&
+    sourceType === "SLACK"
+  ) {
+    return 1;
+  }
+
   if (normalized.includes("engineering") && ["GITHUB", "LINEAR", "JIRA"].includes(sourceType)) {
     return 1;
   }
@@ -226,14 +235,20 @@ function planRetrieval(
   activeRepo?: string,
 ) {
   const realGitHubArtifacts = artifacts.filter(isRealGitHubArtifact);
-  const demoArtifacts = artifacts.filter((artifact) => !isRealGitHubArtifact(artifact));
+  const realSlackArtifacts = artifacts.filter(isRealSlackArtifact);
+  const realArtifacts = artifacts.filter(isRealArtifact);
+  const demoArtifacts = artifacts.filter((artifact) => !isRealArtifact(artifact));
   const repositories = realGitHubRepositories(artifacts);
   const repoRelated = isRepoRelatedQuestion(question, repositories);
+  const slackRelated = isSlackRelatedQuestion(question);
   const intent = queryIntent(question);
   const requiresRealGitHub =
     sourceScope === "current_repo" ||
     sourceScope === "real_github" ||
     (sourceScope === "all" && repoRelated && realGitHubArtifacts.length > 0);
+  const requiresRealSlack =
+    sourceScope === "real_slack" ||
+    (["all", "all_real"].includes(sourceScope) && slackRelated && realSlackArtifacts.length > 0);
   const currentRepo = activeRepo ?? repositories[0];
   const scopedRealGitHubArtifacts = realGitHubArtifacts.filter((artifact) =>
     sourceScope === "current_repo" && currentRepo
@@ -246,11 +261,21 @@ function planRetrieval(
   const allowedArtifacts =
     sourceScope === "demo"
       ? demoArtifacts
-      : requiresRealGitHub
-        ? intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
-          ? intentArtifacts
-          : scopedRealGitHubArtifacts
-        : artifacts;
+      : sourceScope === "all_real"
+        ? requiresRealSlack
+          ? realSlackArtifacts
+          : requiresRealGitHub
+            ? intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
+              ? intentArtifacts
+              : scopedRealGitHubArtifacts
+            : realArtifacts
+        : requiresRealSlack
+          ? realSlackArtifacts
+          : requiresRealGitHub
+            ? intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
+              ? intentArtifacts
+              : scopedRealGitHubArtifacts
+            : artifacts;
 
   return {
     allowedArtifactIds: new Set(allowedArtifacts.map((artifact) => artifact.id)),
@@ -266,6 +291,17 @@ function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
     artifact.sourceType === "GITHUB" &&
     (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
   );
+}
+
+function isRealSlackArtifact(artifact: SourceArtifact): boolean {
+  return (
+    artifact.sourceType === "SLACK" &&
+    (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
+  );
+}
+
+function isRealArtifact(artifact: SourceArtifact): boolean {
+  return artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real";
 }
 
 function realGitHubRepositories(artifacts: SourceArtifact[]): string[] {
@@ -287,6 +323,12 @@ function isRepoRelatedQuestion(question: string, repositories: string[]): boolea
   return (
     repoPattern.test(normalized) ||
     repositories.some((repository) => normalized.includes(repository.toLowerCase()))
+  );
+}
+
+function isSlackRelatedQuestion(question: string): boolean {
+  return /\b(slack|blocker|blockers|decision|decisions|discuss|discussing|team update|promise|promises|channel|thread|message|messages|pricing)\b/.test(
+    question.toLowerCase(),
   );
 }
 

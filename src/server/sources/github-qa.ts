@@ -9,6 +9,7 @@ import {
   listEmbeddings,
 } from "@/server/memory/store";
 import { getGitHubSourceState } from "./github-connection-state";
+import { getSlackSourceState } from "./slack-connection-state";
 
 export type GitHubQASummary = {
   artifactCount: number;
@@ -56,6 +57,17 @@ export type GitHubQASummary = {
     demoDataUsed: boolean;
     passed: boolean;
   }>;
+  slack: {
+    connected: boolean;
+    workspaceName?: string;
+    selectedChannels: string[];
+    artifactCount: number;
+    messageCount: number;
+    threadCount: number;
+    askReady: boolean;
+    lastSyncedAt?: string;
+    sampleArtifacts: Array<{ id: string; title: string; channel: string }>;
+  };
 };
 
 export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHubQASummary> {
@@ -97,6 +109,8 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
   const githubEmbeddings = embeddings.filter((embedding) => githubChunkIds.has(embedding.chunkId));
   const githubConnection = connections.find((connection) => connection.sourceType === "GITHUB");
   const githubState = await getGitHubSourceState(user, connections, artifacts);
+  const slackState = await getSlackSourceState(user, connections, artifacts);
+  const realSlackArtifacts = artifacts.filter(isRealSlackArtifact);
   const connectedRepository =
     githubState.activeRepo ??
     firstString(githubConnection?.metadata.repositories) ??
@@ -181,12 +195,35 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
       ).length,
     },
     askVerification,
+    slack: {
+      connected: slackState.connected,
+      workspaceName: slackState.workspaceName,
+      selectedChannels: slackState.selectedChannels,
+      artifactCount: slackState.artifactCount,
+      messageCount: slackState.messageCount,
+      threadCount: slackState.threadCount,
+      askReady: slackState.askReady,
+      lastSyncedAt: slackState.lastSyncedAt,
+      sampleArtifacts: realSlackArtifacts.slice(0, 6).map((artifact) => ({
+        id: artifact.id,
+        title: artifact.title,
+        channel:
+          typeof artifact.metadata.channelName === "string" ? artifact.metadata.channelName : "",
+      })),
+    },
   };
 }
 
 function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
   return (
     artifact.sourceType === "GITHUB" &&
+    (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
+  );
+}
+
+function isRealSlackArtifact(artifact: SourceArtifact): boolean {
+  return (
+    artifact.sourceType === "SLACK" &&
     (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
   );
 }
