@@ -213,5 +213,14 @@ describe("GitHub real workspace QA", () => {
     expect(summary.graphExtraction.hasRun).toBe(false);
     expect(summary.realDataIntelligence.alertCount).toBe(0);
     expect(summary.sampleRealArtifacts[0]?.title).toBe("Export timeout");
+    expect(summary.askVerification).toHaveLength(5);
+    expect(
+      summary.askVerification.find((item) => item.question === "What does this repo contain?"),
+    ).toMatchObject({
+      passed: true,
+      citationCount: 1,
+      realGitHubCitationCount: 1,
+      demoDataUsed: false,
+    });
   });
 });

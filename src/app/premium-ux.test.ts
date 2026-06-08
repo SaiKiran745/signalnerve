@@ -60,6 +60,8 @@ describe("premium production UX", () => {
     expect(loginPage).toContain("Back to overview");
     expect(loginForm).toContain("Sign in to SignalNerve");
     expect(loginForm).toContain("Access sources, intelligence, approvals, and audit history.");
+    expect(loginForm).toContain("showDevDefaults");
+    expect(loginPage).toContain("getAuthPasswordReadiness");
     expect(loginForm).not.toContain("AUTH_PASSWORD");
   });
 
@@ -108,9 +110,11 @@ describe("premium production UX", () => {
     expect(sources).toContain("GitHub workspace setup");
     expect(sources).toContain("SaiKiran745/signalnerve");
     expect(sources).toContain("Choose sync scope");
+    expect(sources).toContain("Sync repo overview");
     expect(sources).toContain("Review sync quality");
     expect(sources).toContain("Ask about this repo");
     expect(sources).toContain("Security details");
+    expect(sources).toContain("Use owner/repo format, for example SaiKiran745/signalnerve.");
     expect(read("src/components/ask-company-memory.tsx")).toContain("What changed this week?");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Current repo");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Real GitHub");
@@ -123,9 +127,23 @@ describe("premium production UX", () => {
     expect(qa).toContain("Real GitHub artifacts");
     expect(qa).toContain("Demo GitHub artifacts");
     expect(qa).toContain("Ask can use real GitHub");
+    expect(qa).toContain("Walkthrough readiness checklist");
+    expect(qa).toContain("Ask verification");
+    expect(qa).toContain("Repo questions with real citations");
+    expect(qa).toContain("Generated repo overview");
     expect(qa).toContain("Sample real GitHub artifacts");
     expect(qa).toContain("Repo overview");
     expect(qa).toContain("Missing requirements");
+  });
+
+  it("renders the proof page as a design partner walkthrough gate", () => {
+    const proof = read("src/app/proof/page.tsx");
+
+    expect(proof).toContain("Walkthrough gate");
+    expect(proof).toContain("Founder walkthrough path");
+    expect(proof).toContain("Ask verification");
+    expect(proof).toContain("Real GitHub proof");
+    expect(proof).toContain("Demo proof");
   });
 
   it("keeps trust page concise and avoids compliance overclaiming", () => {
@@ -143,6 +161,20 @@ describe("premium production UX", () => {
     expect(env).toContain("ENABLE_PUBLIC_LANDING");
     expect(env).toContain("ENABLE_MOCK_ACTIONS");
     expect(env).toContain("HIDE_DEMO_DATA_FROM_ASK");
+  });
+
+  it("keeps authenticated primary navigation focused", () => {
+    const layout = read("src/app/layout.tsx");
+    const primaryBlock = layout.slice(
+      layout.indexOf("const primaryNavigation"),
+      layout.indexOf("const secondaryNavigation"),
+    );
+
+    expect(primaryBlock).toContain("Command Center");
+    expect(primaryBlock).toContain("Settings");
+    for (const route of ["Login", "Memory", "Graph", "Activity", "Trust", "Demo", "Proof", "QA"]) {
+      expect(primaryBlock).not.toContain(route);
+    }
   });
 
   it("keeps the primary layout mobile-friendly", () => {

@@ -7,8 +7,10 @@ import type { ProposedAction } from "@/types/company-brain";
 
 export function ActionsControlPanel({
   mockActionsEnabled = true,
+  demoEnabled = false,
 }: {
   mockActionsEnabled?: boolean;
+  demoEnabled?: boolean;
 }) {
   const [actions, setActions] = useState<ProposedAction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,7 +50,13 @@ export function ActionsControlPanel({
       body: "Finding evidence-backed actions for current risks.",
     });
     try {
-      for (const endpoint of ["/api/demo/seed", "/api/graph", "/api/alerts", "/api/risks"]) {
+      const endpoints = [
+        ...(demoEnabled ? ["/api/demo/seed"] : []),
+        "/api/graph",
+        "/api/alerts",
+        "/api/risks",
+      ];
+      for (const endpoint of endpoints) {
         const response = await fetch(endpoint, { method: "POST" });
         if (response.status === 401) {
           setBanner({

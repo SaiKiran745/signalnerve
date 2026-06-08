@@ -21,6 +21,7 @@ type GitHubQASummary = {
   readmeIngested: boolean;
   fileTreeIngested: boolean;
   packageJsonIngested: boolean;
+  generatedOverviewIngested: boolean;
   appSourceSummaryCount: number;
   sampleRealArtifacts: Array<{ id: string; title: string; kind: string }>;
 };
@@ -204,6 +205,54 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
     }
   }
 
+  async function syncGithubOverview() {
+    if (githubToken.trim() && isValidRepository(githubRepository)) {
+      setIncludeReadme(true);
+      setIncludeFileTree(true);
+      setIncludeKeyFiles(true);
+      setIncludeAppSourceSummaries(true);
+      setIsSyncing("GITHUB_OVERVIEW");
+      setBanner({
+        tone: "info",
+        title: "Preparing repo overview",
+        body: "Syncing file tree, package.json, and source summaries.",
+      });
+      try {
+        const response = await fetch("/api/sources/github", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repository: githubRepository,
+            token: githubToken,
+            includeIssues: false,
+            includePullRequests: false,
+            includeComments: false,
+            includeReadme: true,
+            includeFileTree: true,
+            includeKeyFiles: true,
+            includeAppSourceSummaries: true,
+            includeClosed: false,
+            maxItems: githubMaxItems,
+          }),
+        });
+        const data = (await response.json()) as { error?: string };
+        if (!response.ok) {
+          setBanner({
+            tone: "error",
+            title: "Repo overview sync failed",
+            body: friendlyGitHubError(data.error ?? ""),
+          });
+          return;
+        }
+      } finally {
+        setIsSyncing(null);
+      }
+    }
+
+    await syncSource("GITHUB");
+    await loadGitHubQa();
+  }
+
   async function disconnectGithub() {
     setIsSyncing("GITHUB_DISCONNECT");
     try {
@@ -250,9 +299,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
         </p>
         <div className="onboarding-steps" aria-label="Source setup progress">
           <span>1. Connect GitHub</span>
-          <span>2. Sync repo</span>
-          <span>3. Ask first question</span>
-          <span>4. Review first insight</span>
+          <span>2. Choose scope</span>
+          <span>3. Sync repo</span>
+          <span>4. Verify in QA</span>
+          <span>5. Ask about repo</span>
         </div>
         <span className="muted">{isSyncing ? "Syncing..." : message}</span>
       </article>
@@ -295,6 +345,7 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
           onMaxItemsChange={setGithubMaxItems}
           onConnect={() => void connectGithub()}
           onSync={() => void syncSource("GITHUB")}
+          onSyncOverview={() => void syncGithubOverview()}
           onDisconnect={() => void disconnectGithub()}
         />
       </div>
@@ -401,6 +452,7 @@ function GitHubCard({
   onMaxItemsChange,
   onConnect,
   onSync,
+  onSyncOverview,
   onDisconnect,
 }: {
   connection?: SourceConnectionView;
@@ -434,6 +486,7 @@ function GitHubCard({
   onMaxItemsChange: (value: number) => void;
   onConnect: () => void;
   onSync: () => void;
+  onSyncOverview: () => void;
   onDisconnect: () => void;
 }) {
   const repositoryMetadata = Array.isArray(connection?.metadata?.repositoryMetadata)
@@ -498,7 +551,7 @@ function GitHubCard({
             onClick={onConnect}
             disabled={disabled || !repoIsValid}
           >
-            Test and connect
+            Test connection
           </button>
         </section>
 
@@ -591,6 +644,9 @@ function GitHubCard({
           <div className="action-bar aligned-actions">
             <button className="primary-button" onClick={onSync} disabled={disabled}>
               {disabled ? "Working..." : "Sync GitHub"}
+            </button>
+            <button className="secondary-button" onClick={onSyncOverview} disabled={disabled}>
+              Sync repo overview
             </button>
             <button className="secondary-button" onClick={onDisconnect} disabled={disabled}>
               Disconnect/delete

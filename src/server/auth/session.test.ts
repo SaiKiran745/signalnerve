@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { middleware } from "../../../middleware";
 import { listInMemoryAuditEvents, recordAuditEvent } from "@/server/audit/audit-log";
-import { createPasswordSession, createSessionCookie, getRequestSession } from "./session";
+import {
+  createPasswordSession,
+  createSessionCookie,
+  getAuthPasswordReadiness,
+  getRequestSession,
+} from "./session";
 
 describe("auth foundation", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("builds a real request session from trusted identity headers", async () => {
     const previousRepository = process.env.MEMORY_REPOSITORY;
     process.env.MEMORY_REPOSITORY = "file";
@@ -43,6 +52,7 @@ describe("auth foundation", () => {
   });
 
   it("reads signed cookie sessions for real login state", () => {
+    vi.stubEnv("NODE_ENV", "development");
     const user = createPasswordSession({
       email: "partner@example.com",
       password: process.env.AUTH_PASSWORD ?? "company-brain-dev",
@@ -60,5 +70,48 @@ describe("auth foundation", () => {
     expect(session.organizationId).toBe("partner-org");
     expect(session.role).toBe("ADMIN");
     expect(session.authProvider).toBe("environment");
+  });
+
+  it("allows the default password only in local development", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const previousPassword = process.env.AUTH_PASSWORD;
+    delete process.env.AUTH_PASSWORD;
+
+    try {
+      const user = createPasswordSession({
+        email: "local@example.com",
+        password: "company-brain-dev",
+        organizationId: "local-org",
+        role: "admin",
+      });
+
+      expect(user.email).toBe("local@example.com");
+      expect(getAuthPasswordReadiness().ready).toBe(true);
+    } finally {
+      process.env.AUTH_PASSWORD = previousPassword;
+    }
+  });
+
+  it("blocks missing or default auth password in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const previousPassword = process.env.AUTH_PASSWORD;
+    delete process.env.AUTH_PASSWORD;
+
+    try {
+      expect(getAuthPasswordReadiness().ready).toBe(false);
+      expect(() =>
+        createPasswordSession({
+          email: "partner@example.com",
+          password: "company-brain-dev",
+          organizationId: "partner-org",
+          role: "admin",
+        }),
+      ).toThrow("Production authentication is not configured.");
+    } finally {
+      process.env.AUTH_PASSWORD = previousPassword;
+    }
+
+    vi.stubEnv("AUTH_PASSWORD", "company-brain-dev");
+    expect(getAuthPasswordReadiness().ready).toBe(false);
   });
 });

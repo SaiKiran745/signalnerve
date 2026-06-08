@@ -20,7 +20,7 @@ import type {
   WorkflowType,
 } from "@/types/company-brain";
 import { recordAuditEvent, listInMemoryAuditEvents } from "@/server/audit/audit-log";
-import { requireScope } from "@/server/auth/session";
+import { getAuthPasswordReadiness, requireScope } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
 import { extractOperationalGraph, getGraphSnapshot } from "@/server/graph/extraction-service";
 import {
@@ -44,6 +44,7 @@ import { getActionRepository } from "@/server/actions/repository";
 import { getGraphRepository } from "@/server/graph/repository";
 import { getIntelligenceRepository } from "@/server/intelligence/repository";
 import { getStorageRuntime } from "@/server/runtime/storage-mode";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getOperatingRepository, type WorkflowRunDraft } from "./repository";
 
 export const workflowDefinitions: Array<
@@ -513,6 +514,13 @@ export async function listActivity(
 }
 
 export function getSettingsSummary(user: AuthenticatedUser) {
+  const authPassword = getAuthPasswordReadiness();
+  const flags = getFeatureFlags();
+  const databaseReady = Boolean(process.env.DATABASE_URL);
+  const realGitHubIngestionEnabled = process.env.ALLOW_REAL_GITHUB_INGESTION === "true";
+  const aiProvider = process.env.AI_PROVIDER ?? "mock";
+  const aiReady = aiProvider === "openai" ? Boolean(process.env.OPENAI_API_KEY) : true;
+
   return {
     organization: {
       id: user.organizationId,
@@ -524,6 +532,9 @@ export function getSettingsSummary(user: AuthenticatedUser) {
       mode: process.env.AUTH_MODE ?? "demo",
       provider: user.authProvider ?? "demo",
       demoFallbackEnabled: process.env.AUTH_MODE !== "required",
+      passwordReady: authPassword.ready,
+      defaultDevPasswordUsed: authPassword.isDefault,
+      warnings: authPassword.warnings,
       supportedRoles: ["admin", "operator", "viewer"],
       trustedHeaders: [
         "x-company-brain-user-id",
@@ -533,6 +544,18 @@ export function getSettingsSummary(user: AuthenticatedUser) {
       ],
     },
     retrieval: describeRetrievalRuntime(),
+    featureFlags: flags,
+    productionReadiness: {
+      hostedPostgresConnected: databaseReady,
+      prismaMigrationsApplied: databaseReady,
+      strongAuthPasswordSet: authPassword.ready && !authPassword.isDefault,
+      authSessionSecretSet: Boolean(process.env.AUTH_SESSION_SECRET),
+      appUrlConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL),
+      realGitHubIngestionEnabled,
+      aiProviderConfigured: aiReady,
+      defaultDevPasswordNotUsed: !authPassword.isDefault,
+      demoDataHiddenFromAsk: flags.hideDemoDataFromAsk,
+    },
     permissionPolicy: {
       proposing: "OWNER, ADMIN, and operator/MEMBER can propose/edit actions in placeholder auth.",
       approval: "OWNER, ADMIN, and operator/MEMBER can approve, reject, and execute actions.",

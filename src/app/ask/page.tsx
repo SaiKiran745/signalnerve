@@ -9,8 +9,8 @@ export default function AskPage() {
     <PageContent>
       <PageHeader
         eyebrow="Ask"
-        title="Ask SignalNerve anything about your company."
-        description="Get cited answers, related risks, graph context, and recommended next steps."
+        title="Ask SignalNerve"
+        description="Ask about your company, repo, risks, work, and decisions."
       />
       <AskCompanyMemory demoEnabled={flags.demoMode} hideDemoData={flags.hideDemoDataFromAsk} />
     </PageContent>

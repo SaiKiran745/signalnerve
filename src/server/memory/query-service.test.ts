@@ -1,5 +1,5 @@
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { syncAllSources } from "./ingestion-service";
 import { answerCompanyMemoryQuestion } from "./query-service";
@@ -12,13 +12,20 @@ import {
   upsertArtifacts,
 } from "./store";
 
+const previousHideDemoData = process.env.HIDE_DEMO_DATA_FROM_ASK;
+
 describe("company memory query service", () => {
   beforeEach(async () => {
     process.env.MEMORY_REPOSITORY = "file";
+    restoreHideDemoData();
     setMemoryRepository(
       createFileMemoryRepository(path.join("/tmp", "company-brain-query-test.json")),
     );
     await resetMemoryStore(getPlaceholderSession());
+  });
+
+  afterEach(() => {
+    restoreHideDemoData();
   });
 
   it("answers with citations from ingested demo memory", async () => {
@@ -182,6 +189,76 @@ describe("company memory query service", () => {
     expect(result.answer).toContain("Based on the retrieved company memory");
   });
 
+  it("answers repo overview questions using a generated overview when README is absent", async () => {
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_github_generated_overview",
+        "GITHUB",
+        "Generated repository overview for acme/app",
+        "Generated repository overview\nRepository: acme/app\nMain framework/library: Next.js\nMain app areas/routes: src/app/page.tsx; src/app/api/health/route.ts\nBackend/data layer: Prisma, Postgres, API routes\nFile paths used:\npackage.json\nsrc/app/page.tsx\nprisma/schema.prisma",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_generated_overview",
+          sourceArtifactIds: ["artifact_real_github_package", "artifact_real_github_tree"],
+        },
+        "DOCUMENT",
+      ),
+      artifact(
+        "artifact_demo_slack",
+        "SLACK",
+        "Demo repo description",
+        "Demo data says this repository contains a fake roadmap.",
+        { dataMode: "demo" },
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: "What does this repo contain?",
+      sourceScope: "real_github",
+    });
+
+    expect(result.confidence).not.toBe("insufficient");
+    expect(result.citations.length).toBeGreaterThan(0);
+    expect(result.retrievedEvidence[0]?.artifact.metadata.artifactKind).toBe(
+      "repository_generated_overview",
+    );
+    expect(result.citations.every((citation) => citation.sourceType === "GITHUB")).toBe(true);
+  });
+
   it("returns insufficient evidence when real GitHub chunks do not match a repo question", async () => {
     const user = getPlaceholderSession();
     const artifacts = [
@@ -240,10 +317,58 @@ describe("company memory query service", () => {
     expect(result.citations).toHaveLength(0);
     expect(result.retrievedEvidence).toHaveLength(0);
     expect(result.answer).toBe(
-      "GitHub is connected, but repo overview artifacts are missing. Resync with README, file tree, and source summaries enabled.",
+      "GitHub is connected, but repo structure evidence is missing. Resync with file tree, package.json, and source summaries enabled.",
     );
   });
+
+  it("hides demo data from Ask when design-partner mode requires real GitHub evidence", async () => {
+    process.env.HIDE_DEMO_DATA_FROM_ASK = "true";
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_demo_slack",
+        "SLACK",
+        "Demo-only roadmap",
+        "Demo data says roadmap launch is ready.",
+        { dataMode: "demo" },
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: "What changed this week?",
+    });
+
+    expect(result.sourceScope).toBe("real_github");
+    expect(result.retrievedEvidence).toHaveLength(0);
+    expect(result.citations).toHaveLength(0);
+  });
 });
+
+function restoreHideDemoData() {
+  if (previousHideDemoData === undefined) {
+    delete process.env.HIDE_DEMO_DATA_FROM_ASK;
+  } else {
+    process.env.HIDE_DEMO_DATA_FROM_ASK = previousHideDemoData;
+  }
+}
 
 function artifact(
   id: string,

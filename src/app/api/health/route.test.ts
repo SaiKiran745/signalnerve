@@ -8,14 +8,22 @@ describe("health endpoint", () => {
 
     expect(body.ok).toBe(true);
     expect(body.service).toBe("signalnerve");
-    expect(body.phase).toBe("8A");
+    expect(body.phase).toBe("8E");
     expect(body.authMode).toBeDefined();
+    expect(body.authReady).toBeDefined();
+    expect(body.ai.provider).toBeDefined();
+    expect(body.ai.ready).toBeDefined();
     expect(body.storage).toBeDefined();
     expect(body.integrationMode.github).toBeDefined();
     expect(body.realDataIngestion.enabled).toBeDefined();
+    expect(body.featureFlags.hideDemoDataFromAsk).toBeDefined();
     expect(body.requiredEnv.DATABASE_URL).toBeDefined();
     expect(body.deployment.appDomain).toBe("app.signal-nerve.com");
     expect(body.readiness.databaseReady).toBeDefined();
+    expect(body.readiness.authReady).toBeDefined();
+    expect(body.readiness.aiReady).toBeDefined();
+    expect(body.readiness.checklist.strongAuthPasswordSet).toBeDefined();
+    expect(body.readiness.checklist.aiProviderConfigured).toBeDefined();
     expect(Array.isArray(body.warnings)).toBe(true);
   });
 });

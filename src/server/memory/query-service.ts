@@ -7,6 +7,7 @@ import { answerGraphQuestion } from "@/server/graph/query-service";
 import { answerIntelligenceQuestion } from "@/server/intelligence/service";
 import { listArtifactsForUser, recordQueryResult } from "@/server/memory/store";
 import { answerOperatingQuestion } from "@/server/operating/service";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { evidenceConfidence, retrieveRelevantEvidence, shouldPreferRealGitHub } from "./retrieval";
 
 export async function answerCompanyMemoryQuestion(params: {
@@ -15,9 +16,9 @@ export async function answerCompanyMemoryQuestion(params: {
   sourceScope?: QuerySourceScope;
 }): Promise<MemoryQueryResult> {
   requireScope(params.user, "memory:read");
+  const flags = getFeatureFlags();
   const requestedSourceScope =
-    process.env.HIDE_DEMO_DATA_FROM_ASK === "true" &&
-    (!params.sourceScope || params.sourceScope === "all")
+    flags.hideDemoDataFromAsk && (!params.sourceScope || params.sourceScope === "all")
       ? "real_github"
       : (params.sourceScope ?? "all");
   const artifacts = await listArtifactsForUser(params.user);
@@ -170,6 +171,7 @@ function missingRealGitHubEvidenceMessage(
   const hasRepoContent = realGithubArtifacts.some((artifact) =>
     [
       "repository_readme",
+      "repository_generated_overview",
       "repository_file_tree",
       "repository_package",
       "repository_route",
@@ -178,7 +180,7 @@ function missingRealGitHubEvidenceMessage(
   );
 
   if (realGithubArtifacts.length > 0 && !hasRepoContent) {
-    return "GitHub is connected, but repo overview artifacts are missing. Resync with README, file tree, and source summaries enabled.";
+    return "GitHub is connected, but repo structure evidence is missing. Resync with file tree, package.json, and source summaries enabled.";
   }
 
   return undefined;

@@ -8,11 +8,29 @@ export const dynamic = "force-dynamic";
 export default async function QAPage() {
   const summary = await getGitHubQASummary(getPlaceholderSession());
   const missingOverview = [
-    !summary.readmeIngested ? "README" : "",
+    !summary.generatedOverviewIngested && !summary.readmeIngested
+      ? "README or generated overview"
+      : "",
     !summary.fileTreeIngested ? "file tree" : "",
     !summary.packageJsonIngested ? "package.json" : "",
     summary.appSourceSummaryCount === 0 ? "source summaries" : "",
   ].filter(Boolean);
+  const proofChecklist = [
+    ["GitHub connected", Boolean(summary.connectedRepository)],
+    ["Repo metadata loaded", Boolean(summary.connectedRepository)],
+    ["README or generated overview", summary.readmeIngested || summary.generatedOverviewIngested],
+    ["package.json ingested", summary.packageJsonIngested],
+    ["File tree ingested", summary.fileTreeIngested],
+    ["App/source summaries ingested", summary.appSourceSummaryCount > 0],
+    [
+      "Issues/PRs ingested",
+      summary.sourceCoverage.issues + summary.sourceCoverage.pullRequests > 0,
+    ],
+    ["Chunks created", summary.chunkCount > 0],
+    ["Ask ready", summary.askCanUseRealGitHub],
+    ["Citations available", summary.askVerification.some((item) => item.passed)],
+  ] as const;
+  const readyForDemo = proofChecklist.every(([, ready]) => ready);
 
   return (
     <PageContent>
@@ -32,13 +50,45 @@ export default async function QAPage() {
           </h2>
           <p>
             {summary.repoOverviewAnswerable
-              ? "Ask can use README, file tree, package, and source summary evidence."
-              : "Sync README, file tree, and source summaries to answer repo overview questions."}
+              ? "Ask can use repo overview, file tree, package, and source summary evidence."
+              : "Sync file tree, package.json, and source summaries to answer repo overview questions."}
           </p>
+          {!summary.readmeIngested && summary.generatedOverviewIngested ? (
+            <p>
+              README missing, but repo overview was generated from package.json, file tree, and
+              source summaries.
+            </p>
+          ) : null}
         </div>
         <span className="status-pill">
-          {summary.repoOverviewAnswerable ? "Repo overview ready" : "Missing requirements"}
+          {readyForDemo ? "Design partner ready" : "Needs attention"}
         </span>
+      </article>
+
+      <article className="panel">
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Real Repo Proof</span>
+            <h2>Walkthrough readiness checklist</h2>
+          </div>
+          <div className="button-row">
+            <Link className="secondary-button compact-button" href="/sources">
+              Resync GitHub
+            </Link>
+            <Link className="primary-button compact-button" href="/ask">
+              Ask about this repo
+            </Link>
+          </div>
+        </div>
+        <div className="checklist-grid">
+          {proofChecklist.map(([label, ready]) => (
+            <div className="checklist-item" key={label}>
+              <span className={ready ? "check-dot is-ready" : "check-dot"} />
+              <span>{label}</span>
+              <strong>{ready ? "Pass" : "Missing"}</strong>
+            </div>
+          ))}
+        </div>
       </article>
 
       <div className="dashboard-grid">
@@ -98,6 +148,10 @@ export default async function QAPage() {
             <Row label="Pull requests" value={summary.sourceCoverage.pullRequests} />
             <Row label="With comments" value={summary.sourceCoverage.commentsIncluded} />
             <Row label="README ingested" value={summary.readmeIngested ? "yes" : "no"} />
+            <Row
+              label="Generated repo overview"
+              value={summary.generatedOverviewIngested ? "yes" : "no"}
+            />
             <Row label="File tree ingested" value={summary.fileTreeIngested ? "yes" : "no"} />
             <Row label="package.json ingested" value={summary.packageJsonIngested ? "yes" : "no"} />
             <Row label="App/source summaries" value={summary.appSourceSummaryCount} />
@@ -127,6 +181,33 @@ export default async function QAPage() {
           {summary.sampleRealArtifacts.length === 0 ? (
             <p>No real GitHub artifacts ingested yet.</p>
           ) : null}
+        </div>
+      </article>
+
+      <article className="panel">
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Ask verification</span>
+            <h2>Repo questions with real citations</h2>
+          </div>
+          <Link className="secondary-button compact-button" href="/memory">
+            Open memory artifacts
+          </Link>
+        </div>
+        <div className="verification-list">
+          {summary.askVerification.map((item) => (
+            <div className="verification-row" key={item.question}>
+              <div>
+                <strong>{item.question}</strong>
+                <span>
+                  {item.passed
+                    ? `${item.realGitHubCitationCount} real GitHub citations available`
+                    : "Repo evidence is missing. Resync GitHub with README, file tree, and source summaries enabled."}
+                </span>
+              </div>
+              <span className="status-pill">{item.passed ? "Pass" : "Fail"}</span>
+            </div>
+          ))}
         </div>
       </article>
 

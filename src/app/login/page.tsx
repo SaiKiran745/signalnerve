@@ -1,7 +1,10 @@
 import { LoginForm } from "@/components/login-form";
 import { PublicNav } from "@/components/premium-ui";
+import { getAuthPasswordReadiness } from "@/server/auth/session";
 
 export default function LoginPage() {
+  const authReadiness = getAuthPasswordReadiness();
+
   return (
     <section className="login-page">
       <PublicNav showLogin={false} ctaLabel="Back to overview" ctaHref="/" />
@@ -23,7 +26,7 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
-        <LoginForm />
+        <LoginForm showDevDefaults={!authReadiness.isProduction} />
       </div>
     </section>
   );

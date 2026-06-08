@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { assertAnswerHasCitations, buildCitation } from "./provider";
+import { getAiProvider, MockAiProvider } from "./mock-provider";
+import { OpenAiProvider } from "./openai-provider";
 import type { AiAnswer, QueryEvidence } from "@/types/company-brain";
 
 const evidence: QueryEvidence = {
@@ -40,6 +44,11 @@ const evidence: QueryEvidence = {
 };
 
 describe("AI citation policy", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   it("builds citations from source artifacts", () => {
     expect(buildCitation(evidence, "high")).toEqual({
       artifactId: "artifact_1",
@@ -64,4 +73,87 @@ describe("AI citation policy", () => {
 
     expect(() => assertAnswerHasCitations(answer)).toThrow("AI answers must include");
   });
+
+  it("uses the mock provider when OpenAI is not configured", () => {
+    vi.stubEnv("AI_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_API_KEY", "");
+
+    expect(getAiProvider()).toBeInstanceOf(MockAiProvider);
+  });
+
+  it("uses the OpenAI provider when configured", () => {
+    vi.stubEnv("AI_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubEnv("AI_MODEL", "gpt-test");
+
+    const provider = getAiProvider();
+
+    expect(provider).toBeInstanceOf(OpenAiProvider);
+    expect(provider.model).toBe("gpt-test");
+  });
+
+  it("keeps OpenAI answers grounded and preserves server-built citations", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubEnv("AI_MODEL", "gpt-test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        expect(JSON.stringify(init?.body)).toContain("Retrieved evidence");
+        expect(JSON.stringify(init?.body)).not.toContain("sk-test");
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "The repo preserves source URLs and authorship." } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    const answer = await new OpenAiProvider().answerQuestion({
+      question: "What does this repo contain?",
+      evidence: [evidence],
+      confidence: "high",
+    });
+
+    expect(answer.provider).toBe("openai");
+    expect(answer.answer).toBe("The repo preserves source URLs and authorship.");
+    expect(answer.citations).toHaveLength(1);
+    expect(answer.citations[0]?.artifactId).toBe("artifact_1");
+  });
+
+  it("returns insufficient evidence without calling OpenAI when evidence is missing", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const answer = await new OpenAiProvider().answerQuestion({
+      question: "What does this repo contain?",
+      evidence: [],
+      confidence: "insufficient",
+    });
+
+    expect(answer.confidence).toBe("insufficient");
+    expect(answer.citations).toHaveLength(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not expose OpenAI API keys to client code", () => {
+    const root = process.cwd();
+    const clientFiles = ["src/app", "src/components"]
+      .flatMap((directory) => walk(path.join(root, directory)))
+      .filter((file) => /\.(tsx|ts)$/.test(file))
+      .filter((file) => !file.includes(`${path.sep}app${path.sep}api${path.sep}`))
+      .filter((file) => !file.endsWith(`${path.sep}route.ts`));
+    const combined = clientFiles.map((file) => fs.readFileSync(file, "utf8")).join("\n");
+
+    expect(combined).not.toContain("OPENAI_API_KEY");
+    expect(combined).not.toContain("NEXT_PUBLIC_OPENAI_API_KEY");
+  });
 });
+
+function walk(directory: string): string[] {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = path.join(directory, entry.name);
+    return entry.isDirectory() ? walk(fullPath) : [fullPath];
+  });
+}

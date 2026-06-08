@@ -21,6 +21,7 @@ export type GitHubQASummary = {
   readmeIngested: boolean;
   fileTreeIngested: boolean;
   packageJsonIngested: boolean;
+  generatedOverviewIngested: boolean;
   appSourceSummaryCount: number;
   repoOverviewAnswerable: boolean;
   sourceCoverage: {
@@ -46,6 +47,14 @@ export type GitHubQASummary = {
     riskCount: number;
     actionCount: number;
   };
+  askVerification: Array<{
+    question: string;
+    answerStatus: "ready" | "missing_evidence";
+    citationCount: number;
+    realGitHubCitationCount: number;
+    demoDataUsed: boolean;
+    passed: boolean;
+  }>;
 };
 
 export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHubQASummary> {
@@ -73,6 +82,9 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
   const packageJsonIngested = repoOverviewArtifacts.some(
     (artifact) => artifact.metadata.artifactKind === "repository_package",
   );
+  const generatedOverviewIngested = repoOverviewArtifacts.some(
+    (artifact) => artifact.metadata.artifactKind === "repository_generated_overview",
+  );
   const appSourceSummaryCount = repoOverviewArtifacts.filter((artifact) =>
     ["repository_route", "repository_source_summary"].includes(
       String(artifact.metadata.artifactKind ?? ""),
@@ -92,6 +104,8 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
       ),
     );
 
+  const askVerification = buildAskVerification(realGithubArtifacts, githubChunks);
+
   return {
     artifactCount: githubArtifacts.length,
     realArtifactCount: realGithubArtifacts.length,
@@ -108,9 +122,12 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
     readmeIngested,
     fileTreeIngested,
     packageJsonIngested,
+    generatedOverviewIngested,
     appSourceSummaryCount,
     repoOverviewAnswerable:
-      repoOverviewArtifacts.length > 0 &&
+      (generatedOverviewIngested ||
+        readmeIngested ||
+        (packageJsonIngested && fileTreeIngested && appSourceSummaryCount > 0)) &&
       githubChunks.some((chunk) =>
         repoOverviewArtifacts.some((artifact) => artifact.id === chunk.artifactId),
       ),
@@ -160,6 +177,7 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
         intersects(action.relatedArtifactIds, githubArtifactIds),
       ).length,
     },
+    askVerification,
   };
 }
 
@@ -173,6 +191,7 @@ function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
 function isRepoOverviewArtifact(artifact: SourceArtifact): boolean {
   return [
     "repository_readme",
+    "repository_generated_overview",
     "repository_file_tree",
     "repository_package",
     "repository_config",
@@ -251,4 +270,69 @@ function topValues(values: string[], fallback: string): Array<{ label: string; c
 
 function intersects(values: string[], candidates: Set<string>): boolean {
   return values.some((value) => candidates.has(value));
+}
+
+function buildAskVerification(
+  realArtifacts: SourceArtifact[],
+  chunks: Awaited<ReturnType<typeof listChunks>>,
+): GitHubQASummary["askVerification"] {
+  const realArtifactIds = new Set(realArtifacts.map((artifact) => artifact.id));
+  const realChunks = chunks.filter((chunk) => realArtifactIds.has(chunk.artifactId));
+  const specs = [
+    {
+      question: "What does this repo contain?",
+      kinds: [
+        "repository_generated_overview",
+        "repository_readme",
+        "repository_file_tree",
+        "repository_package",
+        "repository_source_summary",
+        "repository_route",
+      ],
+    },
+    {
+      question: "What changed recently in this repo?",
+      kinds: ["pull_request", "issue"],
+      sourceKinds: ["PULL_REQUEST", "ISSUE"],
+    },
+    {
+      question: "What routes exist in this app?",
+      kinds: ["repository_route"],
+    },
+    {
+      question: "Which issues or PRs are stale?",
+      kinds: ["issue", "pull_request"],
+      sourceKinds: ["ISSUE", "PULL_REQUEST"],
+    },
+    {
+      question: "What should engineering focus on?",
+      kinds: ["issue", "pull_request", "repository_source_summary", "repository_file_tree"],
+      sourceKinds: ["ISSUE", "PULL_REQUEST"],
+    },
+  ];
+
+  return specs.map((spec) => {
+    const matchingArtifactIds = new Set(
+      realArtifacts
+        .filter(
+          (artifact) =>
+            spec.kinds.includes(String(artifact.metadata.artifactKind ?? "")) ||
+            spec.sourceKinds?.includes(artifact.kind),
+        )
+        .map((artifact) => artifact.id),
+    );
+    const realGitHubCitationCount = realChunks.filter((chunk) =>
+      matchingArtifactIds.has(chunk.artifactId),
+    ).length;
+    const passed = realGitHubCitationCount > 0;
+
+    return {
+      question: spec.question,
+      answerStatus: passed ? "ready" : "missing_evidence",
+      citationCount: realGitHubCitationCount,
+      realGitHubCitationCount,
+      demoDataUsed: false,
+      passed,
+    };
+  });
 }

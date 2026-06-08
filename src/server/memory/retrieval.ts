@@ -267,7 +267,7 @@ function realGitHubRepositories(artifacts: SourceArtifact[]): string[] {
 function isRepoRelatedQuestion(question: string, repositories: string[]): boolean {
   const normalized = question.toLowerCase();
   const repoPattern =
-    /\b(repo|repository|github|issue|issues|pr|prs|pull request|pull requests|code|stale work|owner)\b/;
+    /\b(repo|repository|github|issue|issues|pr|prs|pull request|pull requests|code|stale work|owner|app|routes|explain)\b/;
 
   return (
     repoPattern.test(normalized) ||
@@ -280,6 +280,12 @@ function isGenericRepoQuestion(question: string): boolean {
   return [
     "what does this repo contain",
     "what does this repository contain",
+    "what does this repo do",
+    "what does this repository do",
+    "what is this app",
+    "explain this repo",
+    "explain this repository",
+    "what routes exist",
     "what changed recently",
     "what should engineering focus on",
     "which issues are stale",
@@ -329,7 +335,7 @@ function repositoryContentBoost(artifact: SourceArtifact, question: string): num
   const normalizedQuestion = question.toLowerCase();
   const artifactKind = String(artifact.metadata.artifactKind ?? "");
   const isRepoOverviewQuestion =
-    /\b(what does this repo contain|what does this repository contain|repo contain|repository contain|what is in this repo|what is in this repository)\b/.test(
+    /\b(what does this repo contain|what does this repository contain|what does this repo do|what does this repository do|what is this app|explain this repo|explain this repository|repo contain|repository contain|what is in this repo|what is in this repository)\b/.test(
       normalizedQuestion,
     );
   const isAppOverviewQuestion = /\b(what does this app do|what does this project do)\b/.test(
@@ -341,19 +347,25 @@ function repositoryContentBoost(artifact: SourceArtifact, question: string): num
   );
 
   if (isRepoOverviewQuestion) {
-    return [
-      "repository_readme",
-      "repository_file_tree",
-      "repository_package",
-      "repository_route",
-      "repository_source_summary",
-    ].includes(artifactKind)
-      ? 1
-      : 0;
+    const priority: Record<string, number> = {
+      repository_generated_overview: 1.35,
+      repository_readme: 1.2,
+      repository_package: 1.05,
+      repository_file_tree: 1,
+      repository_route: 0.9,
+      repository_source_summary: 0.85,
+      pull_request: 0.45,
+      issue: 0.35,
+    };
+    return priority[artifactKind] ?? 0;
   }
 
   if (isAppOverviewQuestion) {
-    return ["repository_readme", "repository_package"].includes(artifactKind) ? 1 : 0;
+    return ["repository_generated_overview", "repository_readme", "repository_package"].includes(
+      artifactKind,
+    )
+      ? 1
+      : 0;
   }
 
   if (isRouteQuestion) {

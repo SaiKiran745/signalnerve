@@ -18,6 +18,17 @@ export interface AiProvider {
   answerQuestion(context: AiQuestionContext): Promise<AiAnswer>;
 }
 
+export function labelForConfidence(confidence: AiAnswer["confidence"]): string {
+  const labels: Record<AiAnswer["confidence"], string> = {
+    high: "Strong evidence from multiple relevant sources",
+    medium: "Moderate evidence from retrieved sources",
+    low: "Limited evidence; verify before acting",
+    insufficient: "Insufficient evidence; answer is a refusal or nearest-source summary",
+  };
+
+  return labels[confidence];
+}
+
 export function buildCitation(
   evidence: QueryEvidence,
   confidence: EvidenceConfidence,

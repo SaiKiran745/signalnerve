@@ -2,9 +2,11 @@ import type { AiAnswer } from "@/types/company-brain";
 import {
   assertAnswerHasCitations,
   buildCitation,
+  labelForConfidence,
   type AiProvider,
   type AiQuestionContext,
 } from "./provider";
+import { OpenAiProvider } from "./openai-provider";
 
 export class MockAiProvider implements AiProvider {
   name = "mock";
@@ -50,6 +52,10 @@ export class MockAiProvider implements AiProvider {
 }
 
 export function getAiProvider(): AiProvider {
+  if (process.env.AI_PROVIDER === "openai" && process.env.OPENAI_API_KEY) {
+    return new OpenAiProvider();
+  }
+
   return new MockAiProvider();
 }
 
@@ -69,15 +75,4 @@ function selectBestSentence(question: string, content: string): string {
       }))
       .sort((left, right) => right.score - left.score)[0]?.sentence ?? content.slice(0, 240)
   );
-}
-
-function labelForConfidence(confidence: AiAnswer["confidence"]): string {
-  const labels: Record<AiAnswer["confidence"], string> = {
-    high: "Strong evidence from multiple relevant sources",
-    medium: "Moderate evidence from retrieved sources",
-    low: "Limited evidence; verify before acting",
-    insufficient: "Insufficient evidence; answer is a refusal or nearest-source summary",
-  };
-
-  return labels[confidence];
 }

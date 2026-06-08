@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { getAuthPasswordReadiness } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getStorageRuntime } from "@/server/runtime/storage-mode";
 
 export async function GET() {
@@ -22,25 +24,43 @@ export async function GET() {
   };
   const realDataIngestionEnabled = process.env.ALLOW_REAL_GITHUB_INGESTION === "true";
   const storage = getStorageRuntime();
+  const flags = getFeatureFlags();
+  const authPassword = getAuthPasswordReadiness();
+  const aiProvider = process.env.AI_PROVIDER ?? "mock";
+  const aiReady = aiProvider === "openai" ? Boolean(process.env.OPENAI_API_KEY) : true;
   const warnings = [
     process.env.AUTH_MODE !== "required"
       ? "AUTH_MODE is not required; demo fallback may be active."
       : "",
+    ...authPassword.warnings,
     realDataIngestionEnabled
       ? "Real GitHub ingestion is enabled. Use only read-only, single-repo tokens."
       : "",
     "GitHub token storage is plaintext until encrypted secrets are implemented.",
     "Source data encryption is limited to database/provider defaults.",
+    aiProvider === "openai" && !process.env.OPENAI_API_KEY
+      ? "AI_PROVIDER is openai but OPENAI_API_KEY is missing; mock fallback will be used."
+      : "",
   ].filter(Boolean);
 
   return NextResponse.json({
     ok: true,
     service: "signalnerve",
     appStatus: "ok",
-    phase: "8A",
+    phase: "8E",
     database,
     storage,
     authMode: process.env.AUTH_MODE ?? "demo",
+    authReady:
+      process.env.AUTH_MODE === "required" &&
+      Boolean(process.env.AUTH_SESSION_SECRET) &&
+      authPassword.ready,
+    ai: {
+      provider: aiProvider,
+      model: process.env.AI_MODEL || (aiProvider === "openai" ? "gpt-4o-mini" : "mock"),
+      ready: aiReady,
+      openAIKeyConfigured: Boolean(process.env.OPENAI_API_KEY),
+    },
     integrationMode: {
       github: realDataIngestionEnabled || process.env.GITHUB_SYNC_TOKEN ? "real-ready" : "demo",
       slack: "coming-soon",
@@ -53,6 +73,13 @@ export async function GET() {
       plaintextTokenStorageWarning: true,
     },
     requiredEnv,
+    featureFlags: {
+      demoMode: flags.demoMode,
+      developerStatus: flags.developerStatus,
+      mockActions: flags.mockActions,
+      hideDemoDataFromAsk: flags.hideDemoDataFromAsk,
+      publicLanding: flags.publicLanding,
+    },
     deployment: {
       marketingDomain: process.env.MARKETING_DOMAIN ?? "signal-nerve.com",
       appDomain: process.env.APP_DOMAIN ?? "app.signal-nerve.com",
@@ -61,9 +88,35 @@ export async function GET() {
     readiness: {
       requiredEnvPresent: Object.values(requiredEnv).every(Boolean),
       databaseReady: database === "ok",
+      authReady:
+        process.env.AUTH_MODE === "required" &&
+        Boolean(process.env.AUTH_SESSION_SECRET) &&
+        authPassword.ready,
+      appUrlConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL),
+      realGitHubIngestionEnabled: realDataIngestionEnabled,
+      aiReady,
+      demoModeEnabled: flags.demoMode,
+      developerStatusEnabled: flags.developerStatus,
+      mockActionsEnabled: flags.mockActions,
+      hideDemoDataFromAskEnabled: flags.hideDemoDataFromAsk,
+      defaultDevPasswordNotUsed: !authPassword.isDefault,
       storageReady: storage.isProductionReady,
       designPartnerReady:
-        database === "ok" && storage.isProductionReady && Boolean(process.env.AUTH_SESSION_SECRET),
+        database === "ok" &&
+        storage.isProductionReady &&
+        Boolean(process.env.AUTH_SESSION_SECRET) &&
+        authPassword.ready,
+      checklist: {
+        hostedPostgresConnected: database === "ok",
+        prismaMigrationsApplied: database === "ok",
+        strongAuthPasswordSet: authPassword.ready && !authPassword.isDefault,
+        authSessionSecretSet: Boolean(process.env.AUTH_SESSION_SECRET),
+        appUrlConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL),
+        realGitHubIngestionEnabled: realDataIngestionEnabled,
+        aiProviderConfigured: aiReady,
+        defaultDevPasswordNotUsed: !authPassword.isDefault,
+        demoDataHiddenFromAsk: flags.hideDemoDataFromAsk,
+      },
     },
     warnings,
   });

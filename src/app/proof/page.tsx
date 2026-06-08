@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageContent, PageHeader } from "@/components/premium-ui";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getGraphSnapshot } from "@/server/graph/extraction-service";
 import { listArtifactsForUser } from "@/server/memory/store";
@@ -17,7 +18,8 @@ export default async function ProofPage() {
   ]);
   const githubArtifacts = artifacts.filter((artifact) => artifact.sourceType === "GITHUB");
   const realGithubArtifacts = githubArtifacts.filter(
-    (artifact) => artifact.metadata.integrationMode === "real",
+    (artifact) =>
+      artifact.metadata.integrationMode === "real" || artifact.metadata.dataMode === "real",
   );
   const exampleArtifact = realGithubArtifacts[0] ?? githubArtifacts[0];
   const realGraphNodes = graph.nodes.filter((node) => node.metadata.realData === true);
@@ -26,21 +28,30 @@ export default async function ProofPage() {
   const exampleAction = commandCenter.pendingActions[0] ?? commandCenter.recentExecutedActions[0];
   const exampleAlert = commandCenter.activeAlerts[0];
   const exampleRisk = commandCenter.highestRisks[0];
-  const readiness =
-    realGithubArtifacts.length > 0
-      ? "Ready to show real GitHub proof for one connected repo."
-      : "Demo proof is ready. Connect one real GitHub repo to complete real workspace proof.";
+  const proofChecklist = [
+    ["GitHub connected", Boolean(qa.connectedRepository)],
+    ["Repo metadata loaded", Boolean(qa.connectedRepository)],
+    ["README or generated overview", qa.readmeIngested || qa.generatedOverviewIngested],
+    ["package.json ingested", qa.packageJsonIngested],
+    ["File tree ingested", qa.fileTreeIngested],
+    ["App/source summaries ingested", qa.appSourceSummaryCount > 0],
+    ["Issues/PRs ingested", qa.sourceCoverage.issues + qa.sourceCoverage.pullRequests > 0],
+    ["Chunks created", qa.chunkCount > 0],
+    ["Ask ready", qa.askCanUseRealGitHub],
+    ["Citations available", qa.askVerification.some((item) => item.passed)],
+  ] as const;
+  const realRepoReady = proofChecklist.every(([, ready]) => ready);
+  const readiness = realRepoReady
+    ? "Ready to show real GitHub proof for one connected repo."
+    : "Demo proof is ready. Connect one real GitHub repo to complete real workspace proof.";
 
   return (
-    <section className="stack">
-      <header className="page-header">
-        <span className="eyebrow">First Workspace Proof</span>
-        <h1>Can a real team connect one source and trust the output?</h1>
-        <p>
-          This page combines demo proof with the current real GitHub workspace state: ingestion
-          quality, cited artifacts, graph connections, alerts, actions, and known limitations.
-        </p>
-      </header>
+    <PageContent>
+      <PageHeader
+        eyebrow="First Workspace Proof"
+        title="Can a real team connect one source and trust the output?"
+        description="Use this page before a design partner walkthrough."
+      />
 
       <div className="dashboard-grid">
         <Metric label="Real GitHub artifacts" value={realGithubArtifacts.length} />
@@ -62,9 +73,69 @@ export default async function ProofPage() {
         </dl>
       </article>
 
+      <article className="panel">
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Real Repo Proof</span>
+            <h2>Walkthrough gate</h2>
+          </div>
+          <span className="status-pill">{realRepoReady ? "Ready" : "Needs evidence"}</span>
+        </div>
+        <div className="checklist-grid">
+          {proofChecklist.map(([label, ready]) => (
+            <div className="checklist-item" key={label}>
+              <span className={ready ? "check-dot is-ready" : "check-dot"} />
+              <span>{label}</span>
+              <strong>{ready ? "Pass" : "Missing"}</strong>
+            </div>
+          ))}
+        </div>
+        <div className="button-row">
+          <Link className="secondary-button compact-button" href="/sources">
+            Resync GitHub
+          </Link>
+          <Link className="secondary-button compact-button" href="/qa">
+            Review QA
+          </Link>
+          <Link className="primary-button compact-button" href="/ask">
+            Ask about this repo
+          </Link>
+          <Link className="secondary-button compact-button" href="/memory">
+            Open memory artifacts
+          </Link>
+        </div>
+      </article>
+
+      <article className="panel">
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Ask verification</span>
+            <h2>Sample questions</h2>
+          </div>
+          <span className="status-pill">
+            {qa.askVerification.filter((item) => item.passed).length}/{qa.askVerification.length}{" "}
+            pass
+          </span>
+        </div>
+        <div className="verification-list">
+          {qa.askVerification.map((item) => (
+            <div className="verification-row" key={item.question}>
+              <div>
+                <strong>{item.question}</strong>
+                <span>
+                  Status: {item.answerStatus}; citations: {item.citationCount}; real GitHub:{" "}
+                  {item.realGitHubCitationCount}; demo data used: {item.demoDataUsed ? "yes" : "no"}
+                </span>
+              </div>
+              <span className="status-pill">{item.passed ? "Pass" : "Fail"}</span>
+            </div>
+          ))}
+        </div>
+      </article>
+
       <div className="detail-grid">
         <article className="panel">
-          <h2>Sample workspace proof</h2>
+          <h2>Demo proof</h2>
           <p>
             The guided sample workspace runs the full SignalNerve loop: capture memory, extract the
             graph, detect alerts, score risk, generate reports, propose actions, execute approved
@@ -89,6 +160,29 @@ export default async function ProofPage() {
           </div>
         </article>
       </div>
+
+      <article className="panel">
+        <h2>Founder walkthrough path</h2>
+        <div className="walkthrough-list">
+          {[
+            "Landing page",
+            "Login",
+            "Sources: GitHub connected",
+            "QA: repo understanding ready",
+            'Ask: "What does this repo contain?"',
+            'Ask: "What changed recently?"',
+            "Intelligence",
+            "Actions",
+            "Trust",
+            "Close with product vision",
+          ].map((item, index) => (
+            <div className="walkthrough-step" key={item}>
+              <span>{index + 1}</span>
+              <strong>{item}</strong>
+            </div>
+          ))}
+        </div>
+      </article>
 
       <article className="panel">
         <h2>Example cited memory</h2>
@@ -177,7 +271,7 @@ export default async function ProofPage() {
           </span>
         </div>
       </article>
-    </section>
+    </PageContent>
   );
 }
 

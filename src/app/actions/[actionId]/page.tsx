@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionDetailControls } from "@/components/action-detail-controls";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { getProposedAction } from "@/server/actions/service";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 
 type Props = {
   params: Promise<{
@@ -12,6 +13,7 @@ type Props = {
 
 export default async function ActionDetailPage({ params }: Props) {
   const { actionId } = await params;
+  const flags = getFeatureFlags();
   const action = await getProposedAction(getPlaceholderSession(), actionId);
 
   if (!action) {
@@ -57,7 +59,7 @@ export default async function ActionDetailPage({ params }: Props) {
       <section className="stack">
         <article className="panel">
           <h2>Approval and execution</h2>
-          <ActionDetailControls action={action} />
+          <ActionDetailControls action={action} mockActionsEnabled={flags.mockActions} />
         </article>
 
         <article className="panel">

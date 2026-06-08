@@ -1216,6 +1216,13 @@ textarea {
   background: rgba(255, 252, 245, 0.055);
 }
 
+.answer-header {
+  align-items: center;
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: space-between;
+}
+
 .onboarding-card {
   display: grid;
   gap: 12px;
@@ -1374,6 +1381,79 @@ textarea {
     var(--surface-primary);
 }
 
+.checklist-grid,
+.verification-list,
+.walkthrough-list {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.checklist-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.checklist-item,
+.verification-row,
+.walkthrough-step {
+  align-items: center;
+  background: rgba(255, 252, 245, 0.045);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.checklist-item strong,
+.verification-row strong,
+.walkthrough-step strong {
+  font-size: var(--font-body);
+}
+
+.check-dot,
+.walkthrough-step span {
+  align-items: center;
+  background: rgba(255, 252, 245, 0.1);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.check-dot.is-ready {
+  background: rgba(167, 240, 206, 0.2);
+  border-color: rgba(167, 240, 206, 0.36);
+}
+
+.verification-row > div {
+  display: grid;
+  gap: 4px;
+}
+
+.verification-row span:not(.status-pill) {
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.walkthrough-step {
+  justify-content: flex-start;
+}
+
+.walkthrough-step span {
+  color: var(--accent-strong);
+  font-size: var(--font-caption);
+  font-weight: 800;
+}
+
+.readiness-list {
+  margin-bottom: var(--space-md);
+}
+
 .evidence-cta {
   justify-self: start;
 }
@@ -1442,6 +1522,7 @@ textarea {
   .landing-grid,
   .settings-tabs,
   .onboarding-steps,
+  .checklist-grid,
   .loop-strip,
   .preview-card-grid,
   .product-preview,
@@ -1477,6 +1558,7 @@ textarea {
 
   .github-setup-header,
   .qa-hero,
+  .answer-header,
   .section-heading {
     align-items: flex-start;
     display: grid;

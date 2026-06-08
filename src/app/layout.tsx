@@ -33,7 +33,7 @@ export default function RootLayout({
 }>) {
   const flags = getFeatureFlags();
   const developerNavigation = [
-    ...(flags.demoMode
+    ...(flags.demoMode || flags.developerStatus
       ? [
           { href: "/demo" as Route, label: "Demo" },
           { href: "/proof" as Route, label: "Proof" },
@@ -43,10 +43,9 @@ export default function RootLayout({
     ...(flags.developerStatus
       ? [
           { href: "/pitch" as Route, label: "Pitch" },
-          { href: "/login" as Route, label: "Login" },
           { href: "/api/health" as Route, label: "Health" },
         ]
-      : [{ href: "/login" as Route, label: "Login" }]),
+      : []),
   ];
 
   return (

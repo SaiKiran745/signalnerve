@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FeedbackBanner, FormField, SelectInput, TextInput } from "@/components/premium-ui";
 
-export function LoginForm() {
+export function LoginForm({ showDevDefaults = false }: { showDevDefaults?: boolean }) {
   const [message, setMessage] = useState("Enter your workspace credentials.");
   const [messageTone, setMessageTone] = useState<"info" | "success" | "error">("info");
 
@@ -23,7 +23,8 @@ export function LoginForm() {
     });
 
     if (!response.ok) {
-      setMessage("Login failed. Check the password and try again.");
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      setMessage(data.error ?? "Login failed. Check the password and try again.");
       setMessageTone("error");
       return;
     }
@@ -42,15 +43,30 @@ export function LoginForm() {
       </div>
       <div className="form-grid two-column">
         <FormField label="Email">
-          <TextInput name="email" type="email" defaultValue="founder@example.com" required />
+          <TextInput
+            name="email"
+            type="email"
+            defaultValue={showDevDefaults ? "founder@example.com" : ""}
+            placeholder="you@company.com"
+            required
+          />
         </FormField>
         <FormField label="Name">
-          <TextInput name="name" defaultValue="Design Partner" />
+          <TextInput
+            name="name"
+            defaultValue={showDevDefaults ? "Design Partner" : ""}
+            placeholder="Your name"
+          />
         </FormField>
       </div>
       <div className="form-grid two-column">
         <FormField label="Workspace">
-          <TextInput name="organizationId" defaultValue="local-org" required />
+          <TextInput
+            name="organizationId"
+            defaultValue={showDevDefaults ? "local-org" : ""}
+            placeholder="company-workspace"
+            required
+          />
         </FormField>
         <FormField label="Role">
           <SelectInput name="role" defaultValue="admin">

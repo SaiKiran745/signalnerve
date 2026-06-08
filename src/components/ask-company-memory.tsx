@@ -90,7 +90,7 @@ export function AskCompanyMemory({
       setBanner({
         tone: "success",
         title: "Answer ready",
-        body: `${data.citations.length} citations included.`,
+        body: citationCountLabel(data.citations.length),
       });
     } catch {
       setResult(null);
@@ -159,7 +159,8 @@ export function AskCompanyMemory({
           <div className="row-between">
             <div>
               <span className="eyebrow">Command</span>
-              <h2>Ask SignalNerve anything about your company.</h2>
+              <h2>Ask SignalNerve</h2>
+              <p>Ask about your company, repo, risks, work, and decisions.</p>
             </div>
             <label className="source-selector">
               <span>Source</span>
@@ -195,7 +196,7 @@ export function AskCompanyMemory({
           </div>
           <div className="suggestion-strip">
             {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions]
-              .slice(0, 6)
+              .slice(0, 5)
               .map((example) => (
                 <button
                   className="text-button"
@@ -207,13 +208,35 @@ export function AskCompanyMemory({
                 </button>
               ))}
           </div>
+          <details className="disclosure">
+            <summary>More prompts</summary>
+            <div className="suggestion-strip">
+              {[...(hasRealGitHub ? repoQuestions : []), ...exampleQuestions]
+                .slice(5)
+                .map((example) => (
+                  <button
+                    className="text-button"
+                    key={example}
+                    onClick={() => void seedAndAsk(example)}
+                    disabled={isAsking}
+                  >
+                    {example}
+                  </button>
+                ))}
+            </div>
+          </details>
         </div>
 
         <div className="panel answer-panel">
-          <div className="button-row">
-            {result?.sourceScopeLabel ? <EvidenceChip label={result.sourceScopeLabel} /> : null}
-            {connectedRepo ? <EvidenceChip label={connectedRepo} /> : null}
-            {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
+          <div className="answer-header">
+            <div className="button-row">
+              {result?.sourceScopeLabel ? <EvidenceChip label={result.sourceScopeLabel} /> : null}
+              {connectedRepo ? <EvidenceChip label={connectedRepo} /> : null}
+            </div>
+            <div className="button-row">
+              {result ? <EvidenceChip label={friendlyEvidence(result.confidence)} /> : null}
+              {result ? <EvidenceChip label={citationCountLabel(result.citations.length)} /> : null}
+            </div>
           </div>
           {banner ? (
             <FeedbackBanner title={banner.title} body={banner.body} tone={banner.tone} />
@@ -271,19 +294,31 @@ export function AskCompanyMemory({
                 </RelatedList>
               ) : null}
               <RelatedList title="Citations">
-                {result.citations.map((citation, index) => (
-                  <a
-                    className="citation evidence-card"
-                    href={citation.url}
-                    key={`${citation.artifactId}-${citation.chunkId ?? "artifact"}-${index}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <EvidenceChip label={citation.sourceType} />
-                    <strong>{citation.title}</strong>
-                    <span>{citation.quote}</span>
-                  </a>
-                ))}
+                {result.citations.length ? (
+                  result.citations.map((citation, index) => (
+                    <a
+                      className="citation evidence-card"
+                      href={citation.url}
+                      key={`${citation.artifactId}-${citation.chunkId ?? "artifact"}-${index}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <EvidenceChip label={citation.sourceType} />
+                      <strong>{citation.title}</strong>
+                      <span>{citation.quote}</span>
+                    </a>
+                  ))
+                ) : (
+                  <EmptyState
+                    title="No citations yet"
+                    body="Sync repo overview evidence, then ask again."
+                    action={
+                      <a className="secondary-button compact-button" href="/sources">
+                        Sync repo overview
+                      </a>
+                    }
+                  />
+                )}
               </RelatedList>
             </>
           ) : (
@@ -296,6 +331,12 @@ export function AskCompanyMemory({
       </div>
     </section>
   );
+}
+
+function citationCountLabel(count: number) {
+  if (count === 0) return "No citations yet";
+  if (count === 1) return "1 citation";
+  return `${count} citations`;
 }
 
 function friendlyEvidence(confidence: MemoryQueryResult["confidence"]) {

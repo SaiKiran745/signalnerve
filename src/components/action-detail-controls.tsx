@@ -7,9 +7,10 @@ import type { ProposedAction } from "@/types/company-brain";
 
 type Props = {
   action: ProposedAction;
+  mockActionsEnabled?: boolean;
 };
 
-export function ActionDetailControls({ action }: Props) {
+export function ActionDetailControls({ action, mockActionsEnabled = true }: Props) {
   const router = useRouter();
   const [payloadText, setPayloadText] = useState(JSON.stringify(action.inputPayload, null, 2));
   const [reason, setReason] = useState("");
@@ -100,12 +101,19 @@ export function ActionDetailControls({ action }: Props) {
         </button>
         <button
           className="primary-button"
-          disabled={isSaving || action.status !== "approved"}
+          disabled={isSaving || action.status !== "approved" || !mockActionsEnabled}
           onClick={() => void patch({ transition: "execute" }, "Simulation executed.")}
         >
-          Execute simulation
+          {mockActionsEnabled ? "Execute simulation" : "External execution unavailable"}
         </button>
       </div>
+      {!mockActionsEnabled ? (
+        <FeedbackBanner
+          tone="info"
+          title="Real external actions are not enabled yet."
+          body="You can still preview, edit, approve, and reject recommendations."
+        />
+      ) : null}
       {success ? <FeedbackBanner tone="success" title={success} /> : null}
       {error ? <FeedbackBanner tone="error" title={error} /> : null}
     </div>

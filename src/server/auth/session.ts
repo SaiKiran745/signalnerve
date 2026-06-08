@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import type { AuthenticatedUser, PermissionScope } from "@/types/company-brain";
 
+export const DEFAULT_DEV_PASSWORD = "company-brain-dev";
+
 export class AuthenticationRequiredError extends Error {
   constructor() {
     super("Authentication is required.");
@@ -113,6 +115,29 @@ export function getRequestSession(request: Request): AuthenticatedUser {
   return getPlaceholderSession();
 }
 
+export function getAuthPasswordReadiness(env: NodeJS.ProcessEnv = process.env) {
+  const password = env.AUTH_PASSWORD;
+  const isProduction = env.NODE_ENV === "production";
+  const isMissing = !password;
+  const isDefault = !password || password === DEFAULT_DEV_PASSWORD;
+  const ready = !isProduction || (!isMissing && !isDefault);
+  const warnings = [
+    isProduction && isMissing ? "AUTH_PASSWORD must be explicitly set in production." : "",
+    isProduction && password === DEFAULT_DEV_PASSWORD
+      ? "AUTH_PASSWORD is still using the local development default."
+      : "",
+  ].filter(Boolean);
+
+  return {
+    ready,
+    isProduction,
+    isMissing,
+    isDefault,
+    warnings,
+    mode: isProduction ? "production" : "development",
+  };
+}
+
 export function createPasswordSession(params: {
   email: string;
   password: string;
@@ -121,7 +146,13 @@ export function createPasswordSession(params: {
   role: string;
   name?: string;
 }): AuthenticatedUser {
-  const expectedPassword = process.env.AUTH_PASSWORD ?? "company-brain-dev";
+  const readiness = getAuthPasswordReadiness();
+
+  if (!readiness.ready) {
+    throw new Error("Production authentication is not configured.");
+  }
+
+  const expectedPassword = process.env.AUTH_PASSWORD ?? DEFAULT_DEV_PASSWORD;
 
   if (params.password !== expectedPassword) {
     throw new Error("Invalid email or password.");

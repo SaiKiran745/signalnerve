@@ -62,10 +62,23 @@ export default function SettingsPage() {
           <article className="panel developer-panel">
             <span className="source-type">Developer</span>
             <h2>Runtime details</h2>
+            <h3>Production readiness checklist</h3>
+            <dl className="metadata-list readiness-list">
+              {Object.entries(settings.productionReadiness).map(([key, value]) => (
+                <div key={key}>
+                  <dt>{readinessLabel(key)}</dt>
+                  <dd>{value ? "ready" : "needs attention"}</dd>
+                </div>
+              ))}
+            </dl>
             <pre className="code-block">{JSON.stringify(settings, null, 2)}</pre>
           </article>
         ) : null}
       </section>
     </PageContent>
   );
+}
+
+function readinessLabel(value: string) {
+  return value.replace(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase());
 }

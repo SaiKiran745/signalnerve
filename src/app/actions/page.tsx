@@ -12,7 +12,7 @@ export default function ActionsPage() {
         title="Approve or reject recommended actions."
         description="Review evidence, edit previews, and execute only after human approval."
       />
-      <ActionsControlPanel mockActionsEnabled={flags.mockActions} />
+      <ActionsControlPanel mockActionsEnabled={flags.mockActions} demoEnabled={flags.demoMode} />
     </PageContent>
   );
 }

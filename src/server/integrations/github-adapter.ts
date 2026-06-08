@@ -61,6 +61,7 @@ type GitHubTreeItem = {
 
 type GitHubRepositoryContentArtifact = {
   artifactType:
+    | "repository_generated_overview"
     | "repository_readme"
     | "repository_file_tree"
     | "repository_package"
@@ -187,6 +188,7 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
       metadata: {
         dataMode: this.config(connection).token ? "real" : "demo",
         sourceProvider: "github",
+        artifactKind: kind === "PULL_REQUEST" ? "pull_request" : "issue",
         repository,
         repoOwner: repository.split("/")[0] ?? "",
         repoName: repository.split("/")[1] ?? "",
@@ -333,13 +335,10 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
     const fetchedAt = new Date().toISOString();
     const tree = await this.fetchRepositoryTree(config, repository, repositoryMetadata);
 
+    let readme: GitHubRepositoryContentArtifact | undefined;
+
     if (scope.includeReadme) {
-      const readme = await this.fetchReadmeArtifact(
-        config,
-        repository,
-        repositoryMetadata,
-        fetchedAt,
-      );
+      readme = await this.fetchReadmeArtifact(config, repository, repositoryMetadata, fetchedAt);
       if (readme) {
         artifacts.push(readme);
       }
@@ -359,6 +358,19 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
       artifacts.push(
         ...buildSourceSummaryArtifacts(repository, repositoryMetadata, tree, fetchedAt),
       );
+    }
+
+    if (!readme) {
+      const overview = await buildGeneratedOverviewArtifact(
+        repository,
+        repositoryMetadata,
+        artifacts,
+        tree,
+        fetchedAt,
+      );
+      if (overview) {
+        artifacts.unshift(overview);
+      }
     }
 
     return artifacts;
@@ -559,6 +571,17 @@ export class GitHubIntegrationAdapter implements IntegrationAdapter {
         repositoryMetadata: item.repositoryMetadata,
         integrationMode: this.config(connection).token ? "real" : "real-ready",
         ...(item.metadata ?? {}),
+        ...(item.artifactType === "repository_generated_overview"
+          ? {
+              sourceArtifactIds: Array.isArray(item.metadata?.sourceExternalIds)
+                ? item.metadata.sourceExternalIds
+                    .filter((id): id is string => typeof id === "string")
+                    .map((externalId) =>
+                      stableGitHubArtifactId(connection.organizationId, externalId),
+                    )
+                : [],
+            }
+          : {}),
       },
       permissions: {
         visibility: "organization",
@@ -681,6 +704,7 @@ function isRepositoryContentArtifact(
     typeof value.artifactType === "string" &&
     [
       "repository_readme",
+      "repository_generated_overview",
       "repository_file_tree",
       "repository_package",
       "repository_config",
@@ -729,6 +753,98 @@ function buildFileTreeArtifact(
       topLevelCount: topLevel.length,
       importantPathCount: notablePaths.length,
       totalVisiblePathCount: tree.length,
+    },
+  };
+}
+
+async function buildGeneratedOverviewArtifact(
+  repository: string,
+  repositoryMetadata: GitHubRepositoryMetadata,
+  artifacts: GitHubRepositoryContentArtifact[],
+  tree: GitHubTreeItem[],
+  fetchedAt: string,
+): Promise<GitHubRepositoryContentArtifact | undefined> {
+  const structuralArtifacts = artifacts.filter((artifact) =>
+    [
+      "repository_package",
+      "repository_file_tree",
+      "repository_config",
+      "repository_route",
+      "repository_source_summary",
+    ].includes(artifact.artifactType),
+  );
+
+  if (structuralArtifacts.length === 0 && tree.length === 0) {
+    return undefined;
+  }
+
+  const packageArtifact = structuralArtifacts.find(
+    (artifact) => artifact.artifactType === "repository_package",
+  );
+  const configArtifacts = structuralArtifacts.filter(
+    (artifact) => artifact.artifactType === "repository_config",
+  );
+  const routeArtifact = structuralArtifacts.find(
+    (artifact) => artifact.artifactType === "repository_route",
+  );
+  const sourceSummaryArtifact = structuralArtifacts.find(
+    (artifact) => artifact.artifactType === "repository_source_summary",
+  );
+  const paths = tree
+    .filter((item) => item.type === "blob")
+    .map((item) => item.path)
+    .filter(isImportantOverviewPath)
+    .slice(0, 80);
+  const framework = detectFramework(`${packageArtifact?.body ?? ""}\n${paths.join("\n")}`);
+  const backendLayer = detectBackendLayer(`${configArtifacts.map((item) => item.body).join("\n")}`);
+  const integrations = detectIntegrations(`${packageArtifact?.body ?? ""}\n${paths.join("\n")}`);
+  const testTools = detectTestTools(`${packageArtifact?.body ?? ""}\n${paths.join("\n")}`);
+  const sourceExternalIds = structuralArtifacts.map((artifact) =>
+    contentExternalId(repository, artifact.artifactType, artifact.path),
+  );
+
+  const deterministicBody = [
+    "Generated repository overview",
+    `Repository: ${repository}`,
+    `Generated at: ${fetchedAt}`,
+    `Confidence: ${structuralArtifacts.length >= 3 ? "medium" : "low"}`,
+    "",
+    `What this repo appears to be: ${framework === "unknown" ? "A software repository inferred from file structure and project files." : `A ${framework} application or service inferred from project files.`}`,
+    `Main framework/library: ${framework}`,
+    `Main app areas/routes: ${routeArtifact ? compactLines(routeArtifact.body, 18).join("; ") : "No app route artifact was found."}`,
+    `Backend/data layer: ${backendLayer}`,
+    `Integrations detected: ${integrations.length ? integrations.join(", ") : "none detected from synced files"}`,
+    `Tests/build tools: ${testTools.length ? testTools.join(", ") : "not detected from synced files"}`,
+    `Source summary: ${sourceSummaryArtifact ? compactLines(sourceSummaryArtifact.body, 20).join("; ") : "No source summary artifact was found."}`,
+    "",
+    "Uncertainty notes:",
+    "This overview is generated from synced GitHub artifacts only. It may miss behavior hidden in files that were not synced.",
+    "",
+    "File paths used:",
+    ...paths,
+  ].join("\n");
+  const body = await synthesizeRepositoryOverview(repository, deterministicBody);
+
+  return {
+    artifactType: "repository_generated_overview",
+    repository,
+    repositoryMetadata,
+    title: `Generated repository overview for ${repository}`,
+    path: "__generated__/repo-overview",
+    body,
+    html_url: `https://github.com/${repository}/tree/${repositoryMetadata.defaultBranch ?? "main"}`,
+    created_at: fetchedAt,
+    updated_at: fetchedAt,
+    metadata: {
+      generatedAt: fetchedAt,
+      confidenceLevel: structuralArtifacts.length >= 3 ? "medium" : "low",
+      sourceExternalIds,
+      filePathsUsed: paths,
+      framework,
+      backendLayer,
+      integrations,
+      testTools,
+      readmeMissing: true,
     },
   };
 }
@@ -793,6 +909,118 @@ function buildSourceSummaryArtifacts(
   }
 
   return artifacts;
+}
+
+function contentExternalId(repository: string, artifactType: string, path: string): string {
+  return `${repository}:${artifactType}:${path}`;
+}
+
+function compactLines(value: string, limit: number): string[] {
+  return value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("Repository:"))
+    .slice(0, limit);
+}
+
+function detectFramework(text: string): string {
+  const normalized = text.toLowerCase();
+  if (normalized.includes("next") || normalized.includes("src/app")) return "Next.js";
+  if (normalized.includes("react")) return "React";
+  if (normalized.includes("fastapi")) return "FastAPI";
+  if (normalized.includes("express")) return "Express";
+  if (normalized.includes("vite")) return "Vite";
+  return "unknown";
+}
+
+function detectBackendLayer(text: string): string {
+  const normalized = text.toLowerCase();
+  const layers = [];
+  if (normalized.includes("prisma") || normalized.includes("schema.prisma")) layers.push("Prisma");
+  if (normalized.includes("postgres") || normalized.includes("postgresql")) layers.push("Postgres");
+  if (normalized.includes("api/") || normalized.includes("route.ts")) layers.push("API routes");
+  return layers.length ? layers.join(", ") : "not detected from synced files";
+}
+
+function detectIntegrations(text: string): string[] {
+  const normalized = text.toLowerCase();
+  return [
+    ["github", "GitHub"],
+    ["slack", "Slack"],
+    ["linear", "Linear"],
+    ["jira", "Jira"],
+    ["notion", "Notion"],
+    ["openai", "OpenAI"],
+    ["anthropic", "Anthropic"],
+    ["gemini", "Gemini"],
+  ]
+    .filter(([needle]) => normalized.includes(needle))
+    .map(([, label]) => label);
+}
+
+function detectTestTools(text: string): string[] {
+  const normalized = text.toLowerCase();
+  return [
+    ["vitest", "Vitest"],
+    ["jest", "Jest"],
+    ["playwright", "Playwright"],
+    ["eslint", "ESLint"],
+    ["prettier", "Prettier"],
+    ["next build", "Next.js build"],
+  ]
+    .filter(([needle]) => normalized.includes(needle))
+    .map(([, label]) => label);
+}
+
+async function synthesizeRepositoryOverview(
+  repository: string,
+  deterministicBody: string,
+): Promise<string> {
+  if (process.env.AI_PROVIDER !== "openai" || !process.env.OPENAI_API_KEY) {
+    return deterministicBody;
+  }
+
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: process.env.AI_MODEL || "gpt-4o-mini",
+        temperature: 0.1,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Generate a concise repository overview only from the provided GitHub structure evidence. Preserve uncertainty. Do not invent files, integrations, routes, dependencies, or behavior.",
+          },
+          {
+            role: "user",
+            content: [
+              `Repository: ${repository}`,
+              deterministicBody,
+              "",
+              "Return a structured overview with: what the repo appears to be, main framework/library, app areas/routes, backend/data layer, integrations, tests/build tools, uncertainty notes, and file paths used.",
+            ].join("\n"),
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      return deterministicBody;
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = data.choices?.[0]?.message?.content?.trim();
+    return content ? `Generated repository overview\n${content}` : deterministicBody;
+  } catch {
+    return deterministicBody;
+  }
 }
 
 function summarizeKeyFile(filePath: string, content: string): string {
