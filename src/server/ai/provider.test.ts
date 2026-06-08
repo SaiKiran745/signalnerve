@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { assertAnswerHasCitations, buildCitation } from "./provider";
+import { assertAnswerHasCitations, buildCitation, selectCitationEvidence } from "./provider";
 import { getAiProvider, MockAiProvider } from "./mock-provider";
 import { OpenAiProvider } from "./openai-provider";
 import type { AiAnswer, QueryEvidence } from "@/types/company-brain";
@@ -97,12 +97,14 @@ describe("AI citation policy", () => {
     vi.stubEnv("AI_MODEL", "gpt-test");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        expect(String(url)).toBe("https://api.openai.com/v1/responses");
         expect(JSON.stringify(init?.body)).toContain("Retrieved evidence");
+        expect(JSON.stringify(init?.body)).toContain("Citations are handled separately by the UI");
         expect(JSON.stringify(init?.body)).not.toContain("sk-test");
         return new Response(
           JSON.stringify({
-            choices: [{ message: { content: "The repo preserves source URLs and authorship." } }],
+            output_text: "The repo preserves source URLs and authorship.",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -119,6 +121,70 @@ describe("AI citation policy", () => {
     expect(answer.answer).toBe("The repo preserves source URLs and authorship.");
     expect(answer.citations).toHaveLength(1);
     expect(answer.citations[0]?.artifactId).toBe("artifact_1");
+  });
+
+  it("does not return raw citation dumps when OpenAI disobeys the prompt", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              output_text:
+                "Based on the retrieved SignalNerve evidence:\n[1] GITHUB: README for repo\nURL: https://github.com/example/repo",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+
+    const answer = await new OpenAiProvider().answerQuestion({
+      question: "What does this repo contain?",
+      evidence: [evidence],
+      confidence: "high",
+    });
+
+    expect(answer.answer).toContain("This repository appears to contain");
+    expect(answer.answer).not.toContain("Based on the retrieved SignalNerve evidence");
+    expect(answer.answer).not.toContain("[1] GITHUB");
+    expect(answer.answer).not.toContain("URL:");
+    expect(answer.citations).toHaveLength(1);
+  });
+
+  it("OpenAI failure does not return a raw evidence dump", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("nope", { status: 500 })),
+    );
+
+    const answer = await new OpenAiProvider().answerQuestion({
+      question: "What should engineering focus on?",
+      evidence: [evidence],
+      confidence: "medium",
+    });
+
+    expect(answer.answer).toBe("AI synthesis failed, but source evidence was retrieved.");
+    expect(answer.answer).not.toContain("[1] GITHUB");
+    expect(answer.answer).not.toContain("URL:");
+    expect(answer.citations).toHaveLength(1);
+  });
+
+  it("deduplicates repeated citation artifacts", () => {
+    const duplicateEvidence = [
+      evidence,
+      {
+        ...evidence,
+        chunk: {
+          ...evidence.chunk,
+          id: "chunk_2",
+          content: "Another README chunk from the same artifact.",
+        },
+      },
+    ];
+
+    expect(selectCitationEvidence(duplicateEvidence)).toHaveLength(1);
   });
 
   it("returns insufficient evidence without calling OpenAI when evidence is missing", async () => {

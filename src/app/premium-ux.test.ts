@@ -118,7 +118,12 @@ describe("premium production UX", () => {
     expect(read("src/components/ask-company-memory.tsx")).toContain("What changed this week?");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Current repo");
     expect(read("src/components/ask-company-memory.tsx")).toContain("Real GitHub");
-    expect(read("src/components/ask-company-memory.tsx")).toContain("Resync repo content");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("Sync repo overview");
+    expect(read("src/components/ask-company-memory.tsx")).toContain(
+      "Sync issues and pull requests",
+    );
+    expect(read("src/components/ask-company-memory.tsx")).toContain("Answer ready ·");
+    expect(read("src/components/ask-company-memory.tsx")).toContain("No citations yet");
   });
 
   it("shows real GitHub QA readiness labels", () => {

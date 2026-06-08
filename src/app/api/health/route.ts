@@ -60,6 +60,7 @@ export async function GET() {
       model: process.env.AI_MODEL || (aiProvider === "openai" ? "gpt-4o-mini" : "mock"),
       ready: aiReady,
       openAIKeyConfigured: Boolean(process.env.OPENAI_API_KEY),
+      synthesisApi: aiProvider === "openai" ? "responses" : "mock",
     },
     integrationMode: {
       github: realDataIngestionEnabled || process.env.GITHUB_SYNC_TOKEN ? "real-ready" : "demo",

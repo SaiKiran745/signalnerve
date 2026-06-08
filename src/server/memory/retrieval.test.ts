@@ -207,6 +207,102 @@ describe("hybrid retrieval ranking", () => {
 
     expect(evidence).toHaveLength(0);
   });
+
+  it("does not use config, package, or README as stale issue evidence", async () => {
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_package",
+        "GITHUB",
+        "package.json in acme/app",
+        "Package scripts mention stale lint checks and owner metadata.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_package",
+        },
+        "DOCUMENT",
+      ),
+      artifact(
+        "artifact_tsconfig",
+        "GITHUB",
+        "tsconfig.json in acme/app",
+        "Config includes stale compiler options.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_config",
+        },
+        "DOCUMENT",
+      ),
+      artifact(
+        "artifact_readme",
+        "GITHUB",
+        "README for acme/app",
+        "README mentions issue triage and stale work.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_readme",
+        },
+        "DOCUMENT",
+      ),
+    ];
+    await putArtifactsWithChunks(user, artifacts);
+
+    const evidence = await retrieveRelevantEvidence({
+      user,
+      question: "Which issues are stale?",
+      limit: 3,
+      sourceScope: "real_github",
+    });
+
+    expect(evidence).toHaveLength(0);
+  });
+
+  it("prioritizes issues and PRs for engineering focus over source summaries", async () => {
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_summary",
+        "GITHUB",
+        "Source directory summary",
+        "Source files include engineering priorities and risk areas.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_source_summary",
+        },
+        "DOCUMENT",
+      ),
+      artifact(
+        "artifact_issue",
+        "GITHUB",
+        "Export retries are failing",
+        "Issue #42 in acme/app. State: open. The export retry work is blocked and needs an owner.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "issue",
+        },
+      ),
+    ];
+    await putArtifactsWithChunks(user, artifacts);
+
+    const evidence = await retrieveRelevantEvidence({
+      user,
+      question: "What should engineering focus on?",
+      limit: 3,
+      sourceScope: "real_github",
+    });
+
+    expect(evidence[0]?.artifact.id).toBe("artifact_issue");
+  });
 });
 
 function artifact(
@@ -215,6 +311,7 @@ function artifact(
   title: string,
   body: string,
   metadata: Record<string, unknown> = {},
+  kind?: "ISSUE" | "PULL_REQUEST" | "DOCUMENT" | "MESSAGE",
 ) {
   const user = getPlaceholderSession();
   return {
@@ -229,7 +326,7 @@ function artifact(
     createdAt: "2026-05-31T00:00:00.000Z",
     updatedAt: "2026-06-01T00:00:00.000Z",
     url: "https://example.com",
-    kind: sourceType === "GITHUB" ? ("ISSUE" as const) : ("MESSAGE" as const),
+    kind: kind ?? (sourceType === "GITHUB" ? ("ISSUE" as const) : ("MESSAGE" as const)),
     metadata,
     permissions: {
       visibility: "organization" as const,
@@ -239,4 +336,40 @@ function artifact(
     ingestionStatus: "ingested" as const,
     confidence: "high" as const,
   };
+}
+
+async function putArtifactsWithChunks(
+  user: ReturnType<typeof getPlaceholderSession>,
+  artifacts: ReturnType<typeof artifact>[],
+) {
+  const chunks = artifacts.map((item) => ({
+    id: `chunk_${item.id}`,
+    organizationId: user.organizationId,
+    artifactId: item.id,
+    sequence: 0,
+    content: item.body,
+    tokenCount: item.body.split(/\s+/).length,
+    startOffset: 0,
+    endOffset: item.body.length,
+    metadata: {},
+  }));
+
+  await upsertArtifacts(artifacts);
+  await replaceChunksForArtifacts(
+    chunks,
+    artifacts.map((item) => item.id),
+  );
+  await replaceEmbeddingsForChunks(
+    chunks.map((chunk) => ({
+      id: `embedding_${chunk.id}`,
+      organizationId: user.organizationId,
+      chunkId: chunk.id,
+      provider: "test",
+      model: "test",
+      dimensions: 3,
+      vector: [0, 0, 0],
+      createdAt: new Date().toISOString(),
+    })),
+    chunks.map((chunk) => chunk.id),
+  );
 }

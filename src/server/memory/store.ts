@@ -672,9 +672,29 @@ export function citationFromEvidence(params: {
     title: params.artifact.title,
     sourceType: params.artifact.sourceType,
     url: params.artifact.url,
-    quote: params.chunk.content.slice(0, 260),
+    quote: cleanCitationQuote(params.chunk.content),
     confidence: params.confidence,
   };
+}
+
+function cleanCitationQuote(content: string): string {
+  const cleaned = content
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[`*_>#]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentences = cleaned
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 24);
+  const quote = sentences.slice(0, 2).join(" ") || cleaned;
+
+  if (quote.length <= 260) {
+    return quote;
+  }
+
+  const boundary = quote.slice(0, 260).lastIndexOf(" ");
+  return `${quote.slice(0, boundary > 180 ? boundary : 257).trim()}...`;
 }
 
 function createInitialState(organizationId: string): MemoryState {

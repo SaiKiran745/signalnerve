@@ -89,8 +89,7 @@ export function AskCompanyMemory({
       );
       setBanner({
         tone: "success",
-        title: "Answer ready",
-        body: citationCountLabel(data.citations.length),
+        title: `Answer ready · ${citationCountLabel(data.citations.length)}`,
       });
     } catch {
       setResult(null);
@@ -254,7 +253,9 @@ export function AskCompanyMemory({
               </div>
               {result.confidence === "insufficient" ? (
                 <a className="secondary-button compact-button evidence-cta" href="/sources">
-                  Resync repo content
+                  {isIssueOrStaleQuestion(result.question)
+                    ? "Sync issues and pull requests"
+                    : "Sync repo overview"}
                 </a>
               ) : null}
               <details className="disclosure">
@@ -331,6 +332,10 @@ export function AskCompanyMemory({
       </div>
     </section>
   );
+}
+
+function isIssueOrStaleQuestion(question: string) {
+  return /\b(stale|issue|issues|pr|pull request|blocked|no owner|inactive)\b/i.test(question);
 }
 
 function citationCountLabel(count: number) {

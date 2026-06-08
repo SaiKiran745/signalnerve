@@ -1,5 +1,5 @@
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlaceholderSession } from "@/server/auth/session";
 import { syncAllSources } from "./ingestion-service";
 import { answerCompanyMemoryQuestion } from "./query-service";
@@ -25,6 +25,8 @@ describe("company memory query service", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     restoreHideDemoData();
   });
 
@@ -38,7 +40,7 @@ describe("company memory query service", () => {
     });
 
     expect(result.citations.length).toBeGreaterThan(0);
-    expect(result.answer).toContain("Based on the retrieved company memory");
+    expect(result.answer).toContain("Based on the retrieved evidence");
     expect(result.retrievedEvidence.length).toBeGreaterThan(0);
   });
 
@@ -186,7 +188,99 @@ describe("company memory query service", () => {
         (item) => item.artifact.metadata.artifactKind === "repository_readme",
       ),
     ).toBe(true);
-    expect(result.answer).toContain("Based on the retrieved company memory");
+    expect(result.answer).toContain("This repository appears to contain");
+    expect(result.answer).not.toContain("[1] GITHUB");
+    expect(result.answer).not.toContain("URL:");
+  });
+
+  it("uses OpenAI for Ask without returning raw evidence dumps", async () => {
+    vi.stubEnv("AI_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubEnv("AI_MODEL", "gpt-test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              output_text:
+                "Based on the retrieved SignalNerve evidence:\n[1] GITHUB: README for acme/app\n[2] GITHUB: Top-level file tree for acme/app",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_github_readme_openai",
+        "GITHUB",
+        "README for acme/app",
+        "Repository README\nRepository: acme/app\nSignalNerve is a Next.js product that turns company work into operating intelligence.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_readme",
+        },
+        "DOCUMENT",
+      ),
+      artifact(
+        "artifact_real_github_tree_openai",
+        "GITHUB",
+        "Top-level file tree for acme/app",
+        "Repository file tree\nRepository: acme/app\nTop-level entries:\nfile: package.json\ndirectory: src\nImportant paths:\nsrc/app/page.tsx\nsrc/server/memory/query-service.ts",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_file_tree",
+        },
+        "DOCUMENT",
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: "What does this repo contain?",
+      sourceScope: "real_github",
+    });
+
+    expect(result.provider).toBe("openai");
+    expect(result.answer).toContain("This repository appears to contain");
+    expect(result.answer).not.toContain("Based on the retrieved SignalNerve evidence");
+    expect(result.answer).not.toContain("[1] GITHUB");
+    expect(result.citations).toHaveLength(2);
   });
 
   it("answers repo overview questions using a generated overview when README is absent", async () => {
@@ -257,6 +351,82 @@ describe("company memory query service", () => {
       "repository_generated_overview",
     );
     expect(result.citations.every((citation) => citation.sourceType === "GITHUB")).toBe(true);
+    expect(result.answer).toContain("This repository appears to contain");
+    expect(result.answer).not.toContain("[1] GITHUB");
+  });
+
+  it("does not answer stale issue questions from package or config files", async () => {
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_github_package",
+        "GITHUB",
+        "package.json in acme/app",
+        "Package scripts mention stale checks, owner labels, and blocked builds.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_package",
+        },
+        "DOCUMENT",
+      ),
+      artifact(
+        "artifact_real_github_config",
+        "GITHUB",
+        "tsconfig.json in acme/app",
+        "Config file mentions stale compiler settings.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "repository_config",
+        },
+        "DOCUMENT",
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: "Which issues are stale?",
+      sourceScope: "real_github",
+    });
+
+    expect(result.confidence).toBe("insufficient");
+    expect(result.citations).toHaveLength(0);
+    expect(result.answer).toBe(
+      "I do not have enough GitHub issue or pull request evidence to identify stale work. Sync issues and pull requests with updated dates enabled.",
+    );
   });
 
   it("returns insufficient evidence when real GitHub chunks do not match a repo question", async () => {

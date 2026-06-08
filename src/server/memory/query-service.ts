@@ -82,10 +82,12 @@ export async function answerCompanyMemoryQuestion(params: {
   });
   const confidence = evidenceConfidence(evidence[0]?.score ?? 0, evidence.length);
   const provider = getAiProvider();
+  const resolvedSourceScopeLabel = sourceScopeLabel(requestedSourceScope, forceMemoryRetrieval);
   const answer = await provider.answerQuestion({
     question: params.question,
     evidence,
     confidence,
+    sourceScopeLabel: resolvedSourceScopeLabel,
   });
   const preciseMissingEvidence = missingRealGitHubEvidenceMessage(
     params.question,
@@ -119,7 +121,7 @@ export async function answerCompanyMemoryQuestion(params: {
     question: params.question,
     retrievedEvidence: evidence,
     sourceScope: requestedSourceScope,
-    sourceScopeLabel: sourceScopeLabel(requestedSourceScope, forceMemoryRetrieval),
+    sourceScopeLabel: resolvedSourceScopeLabel,
     createdAt: new Date().toISOString(),
   };
 
@@ -154,20 +156,43 @@ function missingRealGitHubEvidenceMessage(
   }
 
   const normalizedQuestion = question.toLowerCase();
+  const asksForStaleWork =
+    /\b(stale|blocked|no owner|old issue|inactive pr|needs attention)\b/.test(normalizedQuestion);
+  const asksForRecentChanges =
+    /\b(changed recently|recent changes|recent prs|recent issues|changelog|latest work|what changed)\b/.test(
+      normalizedQuestion,
+    );
+  const asksForEngineeringFocus =
+    /\b(engineering focus|should engineering focus|priorities|next work|technical debt|risks)\b/.test(
+      normalizedQuestion,
+    );
   const asksForRepoOverview =
     /\b(repo|repository|app|project|routes|route|source|files|contain|contains)\b/.test(
       normalizedQuestion,
     );
-
-  if (!asksForRepoOverview) {
-    return undefined;
-  }
 
   const realGithubArtifacts = artifacts.filter(
     (artifact) =>
       artifact.sourceType === "GITHUB" &&
       (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real"),
   );
+
+  if (realGithubArtifacts.length > 0 && asksForStaleWork) {
+    return "I do not have enough GitHub issue or pull request evidence to identify stale work. Sync issues and pull requests with updated dates enabled.";
+  }
+
+  if (realGithubArtifacts.length > 0 && asksForRecentChanges) {
+    return "I do not have enough recent GitHub issue or pull request evidence to explain what changed recently. Sync issues and pull requests with updated dates enabled.";
+  }
+
+  if (realGithubArtifacts.length > 0 && asksForEngineeringFocus) {
+    return "I do not have enough GitHub issue, pull request, or source-summary evidence to recommend engineering priorities. Sync issues, pull requests, and source summaries.";
+  }
+
+  if (!asksForRepoOverview) {
+    return undefined;
+  }
+
   const hasRepoContent = realGithubArtifacts.some((artifact) =>
     [
       "repository_readme",

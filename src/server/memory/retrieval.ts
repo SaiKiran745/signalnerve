@@ -222,20 +222,27 @@ function planRetrieval(
   const demoArtifacts = artifacts.filter((artifact) => !isRealGitHubArtifact(artifact));
   const repositories = realGitHubRepositories(artifacts);
   const repoRelated = isRepoRelatedQuestion(question, repositories);
+  const intent = queryIntent(question);
   const requiresRealGitHub =
     sourceScope === "current_repo" ||
     sourceScope === "real_github" ||
     (sourceScope === "all" && repoRelated && realGitHubArtifacts.length > 0);
   const currentRepo = repositories[0];
+  const scopedRealGitHubArtifacts = realGitHubArtifacts.filter((artifact) =>
+    sourceScope === "current_repo" && currentRepo
+      ? artifact.metadata.repository === currentRepo
+      : true,
+  );
+  const intentArtifacts = scopedRealGitHubArtifacts.filter((artifact) =>
+    artifactMatchesIntent(artifact, intent),
+  );
   const allowedArtifacts =
     sourceScope === "demo"
       ? demoArtifacts
       : requiresRealGitHub
-        ? realGitHubArtifacts.filter((artifact) =>
-            sourceScope === "current_repo" && currentRepo
-              ? artifact.metadata.repository === currentRepo
-              : true,
-          )
+        ? intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
+          ? intentArtifacts
+          : scopedRealGitHubArtifacts
         : artifacts;
 
   return {
@@ -243,6 +250,7 @@ function planRetrieval(
     requiresRealGitHub,
     repositories,
     isGenericRepoQuestion: isGenericRepoQuestion(question),
+    intent,
   };
 }
 
@@ -334,6 +342,7 @@ function artifactIntentBoost(artifact: SourceArtifact, question: string): number
 function repositoryContentBoost(artifact: SourceArtifact, question: string): number {
   const normalizedQuestion = question.toLowerCase();
   const artifactKind = String(artifact.metadata.artifactKind ?? "");
+  const intent = queryIntent(question);
   const isRepoOverviewQuestion =
     /\b(what does this repo contain|what does this repository contain|what does this repo do|what does this repository do|what is this app|explain this repo|explain this repository|repo contain|repository contain|what is in this repo|what is in this repository)\b/.test(
       normalizedQuestion,
@@ -373,14 +382,136 @@ function repositoryContentBoost(artifact: SourceArtifact, question: string): num
   }
 
   if (isRecentChangeQuestion) {
-    return artifact.kind === "PULL_REQUEST" ||
-      artifact.kind === "ISSUE" ||
-      artifact.kind === "COMMIT"
-      ? 1
-      : 0;
+    const priority: Record<string, number> = {
+      pull_request: 1.25,
+      issue: 1.1,
+      commit: 1,
+      repository_generated_overview: 0.35,
+    };
+    return (
+      priority[artifactKind] ??
+      (artifact.kind === "PULL_REQUEST" || artifact.kind === "ISSUE" ? 1 : 0)
+    );
+  }
+
+  if (intent === "stale_work") {
+    const priority: Record<string, number> = {
+      issue: 1.35,
+      pull_request: 1.2,
+    };
+    return (
+      priority[artifactKind] ??
+      (artifact.kind === "ISSUE" || artifact.kind === "PULL_REQUEST" ? 1 : 0)
+    );
+  }
+
+  if (intent === "engineering_focus") {
+    const priority: Record<string, number> = {
+      issue: 1.3,
+      pull_request: 1.2,
+      repository_source_summary: 0.65,
+      repository_generated_overview: 0.45,
+    };
+    return (
+      priority[artifactKind] ??
+      (artifact.kind === "ISSUE" || artifact.kind === "PULL_REQUEST" ? 1 : 0)
+    );
   }
 
   return 0;
+}
+
+type QueryIntent =
+  | "repo_overview"
+  | "recent_changes"
+  | "stale_work"
+  | "engineering_focus"
+  | "general";
+
+function queryIntent(question: string): QueryIntent {
+  const normalized = question.toLowerCase();
+
+  if (/\b(stale|blocked|no owner|old issue|inactive pr|needs attention)\b/.test(normalized)) {
+    return "stale_work";
+  }
+
+  if (
+    /\b(changed recently|recent changes|recent prs|recent issues|changelog|latest work|what changed)\b/.test(
+      normalized,
+    )
+  ) {
+    return "recent_changes";
+  }
+
+  if (
+    /\b(engineering focus|should engineering focus|priorities|next work|technical debt|risks)\b/.test(
+      normalized,
+    )
+  ) {
+    return "engineering_focus";
+  }
+
+  if (
+    /\b(what does this repo contain|what does this repository contain|what does this repo do|what does this repository do|what is this app|explain this repo|explain this repository)\b/.test(
+      normalized,
+    )
+  ) {
+    return "repo_overview";
+  }
+
+  return "general";
+}
+
+function artifactMatchesIntent(artifact: SourceArtifact, intent: QueryIntent): boolean {
+  const artifactKind = String(artifact.metadata.artifactKind ?? "");
+  const kind = artifact.kind;
+
+  if (intent === "repo_overview") {
+    return [
+      "repository_generated_overview",
+      "repository_readme",
+      "repository_package",
+      "repository_file_tree",
+      "repository_route",
+      "repository_source_summary",
+    ].includes(artifactKind);
+  }
+
+  if (intent === "recent_changes") {
+    return (
+      ["pull_request", "issue", "commit"].includes(artifactKind) ||
+      kind === "PULL_REQUEST" ||
+      kind === "ISSUE" ||
+      kind === "COMMIT"
+    );
+  }
+
+  if (intent === "stale_work") {
+    return (
+      ["pull_request", "issue"].includes(artifactKind) ||
+      kind === "PULL_REQUEST" ||
+      kind === "ISSUE"
+    );
+  }
+
+  if (intent === "engineering_focus") {
+    return (
+      [
+        "issue",
+        "pull_request",
+        "repository_source_summary",
+        "repository_generated_overview",
+      ].includes(artifactKind) ||
+      kind === "ISSUE" ||
+      kind === "PULL_REQUEST"
+    );
+  }
+
+  return true;
+}
+
+function intentRequiresSpecificEvidence(intent: QueryIntent): boolean {
+  return intent === "stale_work" || intent === "recent_changes" || intent === "repo_overview";
 }
 
 function confidenceBoost(confidence: EvidenceConfidence): number {

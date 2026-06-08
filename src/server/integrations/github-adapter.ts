@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { ArtifactKind, SourceArtifact } from "@/types/company-brain";
+import { createOpenAiResponsesClient, readOutputText } from "@/server/ai/openai-responses-client";
 import type { IntegrationAdapter, IntegrationConnection, RawSourceArtifact } from "./adapter";
 
 export type GitHubSyncScope = {
@@ -981,42 +982,21 @@ async function synthesizeRepositoryOverview(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: process.env.AI_MODEL || "gpt-4o-mini",
-        temperature: 0.1,
-        messages: [
-          {
-            role: "system",
-            content:
-              "Generate a concise repository overview only from the provided GitHub structure evidence. Preserve uncertainty. Do not invent files, integrations, routes, dependencies, or behavior.",
-          },
-          {
-            role: "user",
-            content: [
-              `Repository: ${repository}`,
-              deterministicBody,
-              "",
-              "Return a structured overview with: what the repo appears to be, main framework/library, app areas/routes, backend/data layer, integrations, tests/build tools, uncertainty notes, and file paths used.",
-            ].join("\n"),
-          },
-        ],
-      }),
+    const client = createOpenAiResponsesClient(process.env.OPENAI_API_KEY);
+    const response = await client.responses.create({
+      model: process.env.AI_MODEL || "gpt-4o-mini",
+      instructions:
+        "Generate a concise repository overview only from the provided GitHub structure evidence. Preserve uncertainty. Do not invent files, integrations, routes, dependencies, or behavior.",
+      input: [
+        `Repository: ${repository}`,
+        deterministicBody,
+        "",
+        "Return a structured overview with: what the repo appears to be, main framework/library, app areas/routes, backend/data layer, integrations, tests/build tools, uncertainty notes, and file paths used.",
+      ].join("\n"),
+      max_output_tokens: 900,
     });
 
-    if (!response.ok) {
-      return deterministicBody;
-    }
-
-    const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = data.choices?.[0]?.message?.content?.trim();
+    const content = readOutputText(response);
     return content ? `Generated repository overview\n${content}` : deterministicBody;
   } catch {
     return deterministicBody;
