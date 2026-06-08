@@ -9,6 +9,10 @@ const trustCards = [
     body: "SignalNerve starts by reading connected work sources. It does not write to GitHub in the current real-source flow.",
   },
   {
+    title: "Source access is controlled by you",
+    body: "Customers choose which sources and repositories to connect, and can disconnect imported GitHub data from the workspace.",
+  },
+  {
     title: "Evidence-backed answers",
     body: "Answers, alerts, reports, actions, and graph relationships point back to source artifacts and evidence quotes.",
   },

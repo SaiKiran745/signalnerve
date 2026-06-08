@@ -687,7 +687,7 @@ function GitHubCard({
           ) : null}
           <div className="action-bar aligned-actions">
             <button className="primary-button" onClick={onSync} disabled={disabled}>
-              {disabled ? "Working..." : "Sync GitHub"}
+              {disabled ? "Working..." : "Sync issues and pull requests"}
             </button>
             <button className="secondary-button" onClick={onSyncOverview} disabled={disabled}>
               Sync repo overview

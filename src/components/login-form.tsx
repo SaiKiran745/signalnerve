@@ -3,8 +3,12 @@
 import { useState } from "react";
 import { FeedbackBanner, FormField, SelectInput, TextInput } from "@/components/premium-ui";
 
-export function LoginForm({ showDevDefaults = false }: { showDevDefaults?: boolean }) {
-  const [message, setMessage] = useState("Enter your workspace credentials.");
+const defaultLoginEmail = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL || "founder@example.com";
+const defaultWorkspaceId = process.env.NEXT_PUBLIC_DEFAULT_WORKSPACE_ID || "local-org";
+const defaultRole = normalizeRole(process.env.NEXT_PUBLIC_DEFAULT_ROLE || "Admin");
+
+export function LoginForm() {
+  const [message, setMessage] = useState("Enter the workspace password.");
   const [messageTone, setMessageTone] = useState<"info" | "success" | "error">("info");
 
   async function submit(formData: FormData) {
@@ -46,30 +50,26 @@ export function LoginForm({ showDevDefaults = false }: { showDevDefaults?: boole
           <TextInput
             name="email"
             type="email"
-            defaultValue={showDevDefaults ? "founder@example.com" : ""}
+            defaultValue={defaultLoginEmail}
             placeholder="you@company.com"
             required
           />
         </FormField>
         <FormField label="Name">
-          <TextInput
-            name="name"
-            defaultValue={showDevDefaults ? "Design Partner" : ""}
-            placeholder="Your name"
-          />
+          <TextInput name="name" defaultValue="Design Partner" placeholder="Your name" />
         </FormField>
       </div>
       <div className="form-grid two-column">
         <FormField label="Workspace">
           <TextInput
             name="organizationId"
-            defaultValue={showDevDefaults ? "local-org" : ""}
+            defaultValue={defaultWorkspaceId}
             placeholder="company-workspace"
             required
           />
         </FormField>
         <FormField label="Role">
-          <SelectInput name="role" defaultValue="admin">
+          <SelectInput name="role" defaultValue={defaultRole}>
             <option value="admin">Admin</option>
             <option value="operator">Operator</option>
             <option value="viewer">Viewer</option>
@@ -77,7 +77,8 @@ export function LoginForm({ showDevDefaults = false }: { showDevDefaults?: boole
         </FormField>
       </div>
       <FormField label="Password">
-        <TextInput name="password" type="password" required />
+        <TextInput name="password" type="password" defaultValue="" required />
+        <span className="field-help">Enter the workspace password.</span>
       </FormField>
       <button className="primary-button full-button" type="submit">
         Log in
@@ -85,4 +86,14 @@ export function LoginForm({ showDevDefaults = false }: { showDevDefaults?: boole
       <FeedbackBanner tone={messageTone} title={message} />
     </form>
   );
+}
+
+function normalizeRole(role: string) {
+  const normalized = role.toLowerCase();
+
+  if (normalized === "operator" || normalized === "viewer") {
+    return normalized;
+  }
+
+  return "admin";
 }

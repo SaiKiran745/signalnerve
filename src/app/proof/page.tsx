@@ -1,9 +1,12 @@
 import Link from "next/link";
+import type { Route } from "next";
 import { PageContent, PageHeader } from "@/components/premium-ui";
-import { getPlaceholderSession } from "@/server/auth/session";
+import { getAuthPasswordReadiness, getPlaceholderSession } from "@/server/auth/session";
+import { getAiReadiness } from "@/server/ai/status";
 import { getGraphSnapshot } from "@/server/graph/extraction-service";
 import { listArtifactsForUser } from "@/server/memory/store";
 import { getCommandCenterSummary } from "@/server/operating/service";
+import { getFeatureFlags } from "@/server/runtime/feature-flags";
 import { getGitHubQASummary } from "@/server/sources/github-qa";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +31,12 @@ export default async function ProofPage() {
   const exampleAction = commandCenter.pendingActions[0] ?? commandCenter.recentExecutedActions[0];
   const exampleAlert = commandCenter.activeAlerts[0];
   const exampleRisk = commandCenter.highestRisks[0];
+  const flags = getFeatureFlags();
+  const authReadiness = getAuthPasswordReadiness();
+  const ai = getAiReadiness();
+  const repoOverviewQuestion = qa.askVerification.find(
+    (item) => item.question === "What does this repo contain?",
+  );
   const proofChecklist = [
     ["GitHub connected", Boolean(qa.connectedRepository)],
     ["Repo metadata loaded", Boolean(qa.connectedRepository)],
@@ -41,36 +50,234 @@ export default async function ProofPage() {
     ["Citations available", qa.askVerification.some((item) => item.passed)],
   ] as const;
   const realRepoReady = proofChecklist.every(([, ready]) => ready);
-  const readiness = realRepoReady
-    ? "Ready to show real GitHub proof for one connected repo."
-    : "Demo proof is ready. Connect one real GitHub repo to complete real workspace proof.";
-
+  const safetyChecks = [
+    {
+      label: "GitHub repo connected",
+      ready: Boolean(qa.connectedRepository),
+      detail: qa.connectedRepository ?? "Connect one repo from Sources.",
+      href: "/sources",
+    },
+    {
+      label: "Repo overview ready",
+      ready: qa.repoOverviewAnswerable,
+      detail: qa.repoOverviewAnswerable
+        ? "Repo structure evidence is synced."
+        : "Sync README, file tree, package.json, and source summaries.",
+      href: "/sources",
+    },
+    {
+      label: "Ask has repo citations",
+      ready: Boolean(repoOverviewQuestion?.realGitHubCitationCount),
+      detail: repoOverviewQuestion?.realGitHubCitationCount
+        ? `${repoOverviewQuestion.realGitHubCitationCount} real GitHub citations`
+        : "Ask needs repo overview citations before recording.",
+      href: "/ask",
+    },
+    {
+      label: "OpenAI synthesis ready",
+      ready: ai.ready,
+      detail: ai.ready ? `${ai.provider} ready` : "Configure the server-side OpenAI provider.",
+      href: "/api/health",
+    },
+    {
+      label: "Demo data hidden from Ask",
+      ready: flags.hideDemoDataFromAsk,
+      detail: flags.hideDemoDataFromAsk
+        ? "Ask is scoped away from demo data."
+        : "Set HIDE_DEMO_DATA_FROM_ASK=true for recording.",
+      href: "/settings",
+    },
+    {
+      label: "Production password configured",
+      ready: !authReadiness.isDefault,
+      detail: authReadiness.isDefault
+        ? "Replace the local development password before recording."
+        : "Default development password is not in use.",
+      href: "/settings",
+    },
+    {
+      label: "Developer status hidden",
+      ready: !flags.developerStatus,
+      detail: flags.developerStatus
+        ? "Set ENABLE_DEVELOPER_STATUS=false."
+        : "Runtime diagnostics are hidden from normal UI.",
+      href: "/settings",
+    },
+  ] satisfies Array<{ label: string; ready: boolean; detail: string; href: Route }>;
+  const demoChecklist = [
+    {
+      label: "Landing page",
+      ready: true,
+      href: "/",
+      instruction: "Open with the operating intelligence positioning.",
+    },
+    {
+      label: "Login",
+      ready: true,
+      href: "/login",
+      instruction: "Enter only the workspace password; other fields are prefilled.",
+    },
+    {
+      label: "Sources: GitHub connected",
+      ready: Boolean(qa.connectedRepository),
+      href: "/sources",
+      instruction: "Show the connected repo and persisted sync state.",
+    },
+    {
+      label: "Sources: repo overview synced",
+      ready: qa.repoOverviewAnswerable,
+      href: "/sources",
+      instruction: "Confirm repo overview, project files, and source summaries are synced.",
+    },
+    {
+      label: "QA: repo understanding ready",
+      ready: qa.repoOverviewAnswerable && qa.askCanUseRealGitHub,
+      href: "/qa",
+      instruction: "Use QA to prove the repo is answerable before asking questions.",
+    },
+    {
+      label: 'Ask: "What does this repo contain?"',
+      ready: Boolean(repoOverviewQuestion?.realGitHubCitationCount),
+      href: "/ask",
+      instruction: "Show a natural answer with real GitHub citations.",
+    },
+    {
+      label: 'Ask: "What should engineering focus on?"',
+      ready: qa.askCanUseRealGitHub,
+      href: "/ask",
+      instruction: "Show evidence-backed priorities or a specific missing-evidence message.",
+    },
+    {
+      label: 'Ask: "Which issues are stale?"',
+      ready: qa.sourceCoverage.issues + qa.sourceCoverage.pullRequests > 0,
+      href: "/ask",
+      instruction: "Use issue/PR evidence, or show the sync issues/PRs CTA.",
+    },
+    {
+      label: "Trust",
+      ready: true,
+      href: "/trust",
+      instruction: "Mention read-only, citations, human approval, and audit trail.",
+    },
+    {
+      label: "Close",
+      ready: true,
+      href: "/",
+      instruction: "Frame SignalNerve as the company brain for AI-native teams.",
+    },
+  ] satisfies Array<{ label: string; ready: boolean; href: Route; instruction: string }>;
+  const demoReady = safetyChecks.every((item) => item.ready);
   return (
     <PageContent>
       <PageHeader
         eyebrow="First Workspace Proof"
-        title="Can a real team connect one source and trust the output?"
-        description="Use this page before a design partner walkthrough."
+        title="YC and design partner recording checklist"
+        description="Use this internal page to confirm the GitHub wedge is ready before recording."
       />
 
       <div className="dashboard-grid">
+        <Metric label="Connected repo" value={qa.connectedRepository ? 1 : 0} />
         <Metric label="Real GitHub artifacts" value={realGithubArtifacts.length} />
         <Metric label="GitHub chunks" value={qa.chunkCount} />
-        <Metric label="GitHub embeddings" value={qa.embeddingCount} />
-        <Metric label="Real graph nodes" value={realGraphNodes.length} />
+        <Metric label="Repo overview ready" value={qa.repoOverviewAnswerable ? 1 : 0} />
       </div>
 
       <article className="panel">
-        <h2>Design partner readiness</h2>
-        <p>{readiness}</p>
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Recording readiness</span>
+            <h2>{demoReady ? "Ready to record" : "Needs setup before recording"}</h2>
+          </div>
+          <span className="status-pill">{demoReady ? "Ready" : "Needs setup"}</span>
+        </div>
         <dl className="metadata-list">
-          <Row label="Retrieval eval" value="recall@k 1.0 on demo eval" />
-          <Row label="GitHub eval" value="recall@k 1.0 on fixture eval" />
+          <Row label="Connected repo" value={qa.connectedRepository ?? "Not connected"} />
           <Row
-            label="Insufficient evidence"
-            value="unsupported GitHub eval question returns no citations"
+            label="Last synced"
+            value={qa.lastSyncedAt ? new Date(qa.lastSyncedAt).toLocaleString() : "Not synced"}
           />
+          <Row
+            label="Repo overview readiness"
+            value={qa.repoOverviewAnswerable ? "Ready" : "Needs setup"}
+          />
+          <Row label="Ask ready" value={qa.askCanUseRealGitHub ? "Yes" : "No"} />
+          <Row
+            label="Latest repo question citations"
+            value={repoOverviewQuestion?.realGitHubCitationCount ?? 0}
+          />
+          <Row label="Real GitHub artifacts" value={realGithubArtifacts.length} />
         </dl>
+      </article>
+
+      <article className="panel">
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Founder demo checklist</span>
+            <h2>2-minute recording path</h2>
+          </div>
+          <span className="status-pill">
+            {demoChecklist.filter((item) => item.ready).length}/{demoChecklist.length} ready
+          </span>
+        </div>
+        <div className="verification-list">
+          {demoChecklist.map((item, index) => (
+            <div className="verification-row" key={item.label}>
+              <div>
+                <strong>
+                  {index + 1}. {item.label}
+                </strong>
+                <span>{item.instruction}</span>
+              </div>
+              <div className="button-row">
+                <span className="status-pill">{item.ready ? "Ready" : "Needs setup"}</span>
+                <Link className="secondary-button compact-button" href={item.href}>
+                  Open
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </article>
+
+      <article className="panel">
+        <div className="row-between">
+          <div>
+            <span className="eyebrow">Safety checks</span>
+            <h2>Before recording</h2>
+          </div>
+          <span className="status-pill">
+            {safetyChecks.filter((item) => item.ready).length}/{safetyChecks.length} pass
+          </span>
+        </div>
+        <div className="checklist-grid">
+          {safetyChecks.map((item) => (
+            <div className="checklist-item" key={item.label}>
+              <span className={item.ready ? "check-dot is-ready" : "check-dot"} />
+              <span>
+                {item.label}
+                <small>{item.detail}</small>
+              </span>
+              <Link href={item.href}>{item.ready ? "Ready" : "Fix"}</Link>
+            </div>
+          ))}
+        </div>
+      </article>
+
+      <article className="panel">
+        <h2>Founder demo bullets</h2>
+        <div className="mini-list">
+          <span>SignalNerve is the operating intelligence layer for AI-native teams.</span>
+          <span>I’m starting with GitHub because engineering teams feel this pain first.</span>
+          <span>Here is a real repo connected.</span>
+          <span>SignalNerve syncs repo structure, issues, PRs, and project files.</span>
+          <span>QA proves whether the repo is answerable.</span>
+          <span>Ask gives cited answers instead of hallucinating.</span>
+          <span>If evidence is missing, it tells you what to sync.</span>
+          <span>
+            The long-term vision is to connect Slack, Linear, docs, meetings, and customer
+            conversations into one company brain.
+          </span>
+        </div>
       </article>
 
       <article className="panel">
@@ -99,9 +306,6 @@ export default async function ProofPage() {
           </Link>
           <Link className="primary-button compact-button" href="/ask">
             Ask about this repo
-          </Link>
-          <Link className="secondary-button compact-button" href="/memory">
-            Open memory artifacts
           </Link>
         </div>
       </article>
@@ -135,19 +339,6 @@ export default async function ProofPage() {
 
       <div className="detail-grid">
         <article className="panel">
-          <h2>Demo proof</h2>
-          <p>
-            The guided sample workspace runs the full SignalNerve loop: capture memory, extract the
-            graph, detect alerts, score risk, generate reports, propose actions, execute approved
-            simulation actions, and record the audit trail.
-          </p>
-          <div className="mini-list">
-            <Link href="/demo">Run guided demo</Link>
-            <Link href="/activity">View audit trail</Link>
-          </div>
-        </article>
-
-        <article className="panel">
           <h2>Real GitHub proof</h2>
           <p>
             GitHub is the first real source path. It supports scoped token setup, repo validation,
@@ -159,30 +350,20 @@ export default async function ProofPage() {
             <Link href="/qa">Inspect GitHub QA</Link>
           </div>
         </article>
-      </div>
 
-      <article className="panel">
-        <h2>Founder walkthrough path</h2>
-        <div className="walkthrough-list">
-          {[
-            "Landing page",
-            "Login",
-            "Sources: GitHub connected",
-            "QA: repo understanding ready",
-            'Ask: "What does this repo contain?"',
-            'Ask: "What changed recently?"',
-            "Intelligence",
-            "Actions",
-            "Trust",
-            "Close with product vision",
-          ].map((item, index) => (
-            <div className="walkthrough-step" key={item}>
-              <span>{index + 1}</span>
-              <strong>{item}</strong>
-            </div>
-          ))}
-        </div>
-      </article>
+        <article className="panel">
+          <h2>Trust posture</h2>
+          <div className="mini-list">
+            <span>Read-only first</span>
+            <span>Evidence-backed answers</span>
+            <span>Human approval before external actions</span>
+            <span>Audit trail for sync, query, approval, and execution events</span>
+          </div>
+          <Link className="secondary-button compact-button" href="/trust">
+            Open trust page
+          </Link>
+        </article>
+      </div>
 
       <article className="panel">
         <h2>Example cited memory</h2>
