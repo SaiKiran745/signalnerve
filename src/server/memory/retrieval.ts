@@ -14,6 +14,7 @@ export async function retrieveRelevantEvidence(params: {
   question: string;
   limit?: number;
   sourceScope?: QuerySourceScope;
+  activeRepo?: string;
 }): Promise<QueryEvidence[]> {
   const provider = getEmbeddingProvider();
   const queryEmbedding = await provider.embed(params.question);
@@ -22,7 +23,12 @@ export async function retrieveRelevantEvidence(params: {
   const accessibleArtifacts = await listArtifactsForUser(params.user);
   const accessibleArtifactIds = new Set(accessibleArtifacts.map((artifact) => artifact.id));
   const artifactsById = new Map(accessibleArtifacts.map((artifact) => [artifact.id, artifact]));
-  const retrievalPlan = planRetrieval(params.question, accessibleArtifacts, params.sourceScope);
+  const retrievalPlan = planRetrieval(
+    params.question,
+    accessibleArtifacts,
+    params.sourceScope,
+    params.activeRepo,
+  );
   const graph = await getGraphSnapshot(params.user).catch(() => ({
     nodes: [],
     edges: [],
@@ -217,6 +223,7 @@ function planRetrieval(
   question: string,
   artifacts: SourceArtifact[],
   sourceScope: QuerySourceScope = "all",
+  activeRepo?: string,
 ) {
   const realGitHubArtifacts = artifacts.filter(isRealGitHubArtifact);
   const demoArtifacts = artifacts.filter((artifact) => !isRealGitHubArtifact(artifact));
@@ -227,7 +234,7 @@ function planRetrieval(
     sourceScope === "current_repo" ||
     sourceScope === "real_github" ||
     (sourceScope === "all" && repoRelated && realGitHubArtifacts.length > 0);
-  const currentRepo = repositories[0];
+  const currentRepo = activeRepo ?? repositories[0];
   const scopedRealGitHubArtifacts = realGitHubArtifacts.filter((artifact) =>
     sourceScope === "current_repo" && currentRepo
       ? artifact.metadata.repository === currentRepo

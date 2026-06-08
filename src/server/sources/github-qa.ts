@@ -8,6 +8,7 @@ import {
   listConnections,
   listEmbeddings,
 } from "@/server/memory/store";
+import { getGitHubSourceState } from "./github-connection-state";
 
 export type GitHubQASummary = {
   artifactCount: number;
@@ -95,7 +96,9 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
   const githubChunkIds = new Set(githubChunks.map((chunk) => chunk.id));
   const githubEmbeddings = embeddings.filter((embedding) => githubChunkIds.has(embedding.chunkId));
   const githubConnection = connections.find((connection) => connection.sourceType === "GITHUB");
+  const githubState = await getGitHubSourceState(user, connections, artifacts);
   const connectedRepository =
+    githubState.activeRepo ??
     firstString(githubConnection?.metadata.repositories) ??
     githubConnection?.metadata.repository?.toString() ??
     firstString(
@@ -140,7 +143,7 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
     missingFields: missingFields(githubArtifacts),
     syncErrors: githubConnection?.lastError ? [githubConnection.lastError] : [],
     duplicateCount: duplicateCount(githubArtifacts),
-    lastSyncedAt: githubConnection?.lastSyncedAt,
+    lastSyncedAt: githubState.lastSyncedAt ?? githubConnection?.lastSyncedAt,
     topLabels: topValues(
       githubArtifacts.flatMap((artifact) =>
         Array.isArray(artifact.metadata.labels) ? artifact.metadata.labels.map(String) : [],

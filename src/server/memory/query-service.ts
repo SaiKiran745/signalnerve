@@ -8,6 +8,7 @@ import { answerIntelligenceQuestion } from "@/server/intelligence/service";
 import { listArtifactsForUser, recordQueryResult } from "@/server/memory/store";
 import { answerOperatingQuestion } from "@/server/operating/service";
 import { getFeatureFlags } from "@/server/runtime/feature-flags";
+import { getGitHubSourceState } from "@/server/sources/github-connection-state";
 import { evidenceConfidence, retrieveRelevantEvidence, shouldPreferRealGitHub } from "./retrieval";
 
 export async function answerCompanyMemoryQuestion(params: {
@@ -22,6 +23,7 @@ export async function answerCompanyMemoryQuestion(params: {
       ? "real_github"
       : (params.sourceScope ?? "all");
   const artifacts = await listArtifactsForUser(params.user);
+  const githubState = await getGitHubSourceState(params.user, undefined, artifacts);
   const forceMemoryRetrieval =
     requestedSourceScope === "current_repo" ||
     requestedSourceScope === "real_github" ||
@@ -79,6 +81,7 @@ export async function answerCompanyMemoryQuestion(params: {
     question: params.question,
     limit: 6,
     sourceScope: requestedSourceScope,
+    activeRepo: githubState.activeRepo,
   });
   const confidence = evidenceConfidence(evidence[0]?.score ?? 0, evidence.length);
   const provider = getAiProvider();

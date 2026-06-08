@@ -48,10 +48,19 @@ export async function setupGitHubSource(user: AuthenticatedUser, input: GitHubSe
     dateTo: input.dateTo ?? "",
     maxItems: Math.max(1, Math.min(Number(input.maxItems ?? 50), 100)),
   };
+  const [owner, repo] = input.repository.split("/");
+  const lastConnectionTestAt = new Date().toISOString();
   const config = {
     mode: "real-ready",
     repositories: [input.repository],
+    repository: input.repository,
+    activeRepo: input.repository,
+    owner,
+    repo,
     token: input.token,
+    hasToken: true,
+    tokenConfigured: true,
+    lastConnectionTestAt,
     apiBaseUrl: input.apiBaseUrl || "https://api.github.com",
     syncScope,
     maxInitialSyncSize: syncScope.maxItems,
@@ -97,6 +106,12 @@ export async function setupGitHubSource(user: AuthenticatedUser, input: GitHubSe
     ok: test.ok,
     message: test.message,
     repository: input.repository,
+    owner,
+    repo,
+    connected: test.ok,
+    activeRepo: input.repository,
+    tokenConfigured: true,
+    lastConnectionTestAt,
     repositoryMetadata: test.repositories,
     syncScope,
   };

@@ -14,6 +14,15 @@ import type { SourceConnectionView, SourceType } from "@/types/company-brain";
 type SourcesResponse = {
   adapters: SourceType[];
   connections: SourceConnectionView[];
+  github?: {
+    connected: boolean;
+    activeRepo?: string;
+    lastSyncedAt?: string;
+    artifactCount: number;
+    repoOverviewReady: boolean;
+    tokenConfigured: boolean;
+    syncScope: Record<string, unknown>;
+  };
 };
 
 type GitHubQASummary = {
@@ -51,6 +60,26 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   const [githubDateTo, setGithubDateTo] = useState("");
   const [githubMaxItems, setGithubMaxItems] = useState(50);
 
+  function hydrateScopeFromServer(syncScope?: Record<string, unknown>) {
+    if (!syncScope) {
+      return;
+    }
+
+    setIncludeIssues(hydrateScopeValue(syncScope.includeIssues, includeIssues));
+    setIncludePullRequests(hydrateScopeValue(syncScope.includePullRequests, includePullRequests));
+    setIncludeComments(hydrateScopeValue(syncScope.includeComments, includeComments));
+    setIncludeReadme(hydrateScopeValue(syncScope.includeReadme, includeReadme));
+    setIncludeFileTree(hydrateScopeValue(syncScope.includeFileTree, includeFileTree));
+    setIncludeKeyFiles(hydrateScopeValue(syncScope.includeKeyFiles, includeKeyFiles));
+    setIncludeAppSourceSummaries(
+      hydrateScopeValue(syncScope.includeAppSourceSummaries, includeAppSourceSummaries),
+    );
+    setIncludeClosed(hydrateScopeValue(syncScope.includeClosed, includeClosed));
+    if (typeof syncScope.dateFrom === "string") setGithubDateFrom(syncScope.dateFrom);
+    if (typeof syncScope.dateTo === "string") setGithubDateTo(syncScope.dateTo);
+    if (typeof syncScope.maxItems === "number") setGithubMaxItems(syncScope.maxItems);
+  }
+
   async function loadSources() {
     setIsLoading(true);
     try {
@@ -69,6 +98,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
         return;
       }
       setConnections(data.connections);
+      if (data.github?.activeRepo) {
+        setGithubRepository(data.github.activeRepo);
+      }
+      hydrateScopeFromServer(data.github?.syncScope);
       await loadGitHubQa();
     } catch {
       setBanner({
@@ -392,6 +425,10 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   );
 }
 
+function hydrateScopeValue(value: unknown, fallback: boolean) {
+  return typeof value === "boolean" ? value : fallback;
+}
+
 function SourceCard({
   connection,
   disabled,
@@ -493,8 +530,11 @@ function GitHubCard({
     ? (connection.metadata.repositoryMetadata as Array<Record<string, unknown>>)
     : [];
   const firstRepository = repositoryMetadata[0];
-  const connectedRepo = String(
-    firstRepository?.fullName ?? connection?.metadata?.repository ?? repository,
+  const connectedRepo = firstRepository?.fullName
+    ? String(firstRepository.fullName)
+    : firstConnectionRepo(connection) || repository;
+  const isConnected = Boolean(
+    connection?.metadata.connected || connection?.metadata.activeRepo || connection?.artifactCount,
   );
   const repoIsValid = isValidRepository(repository);
 
@@ -623,7 +663,7 @@ function GitHubCard({
           <dl className="metadata-list repo-summary">
             <div>
               <dt>Connected repo</dt>
-              <dd>{firstRepository ? connectedRepo : "Not connected"}</dd>
+              <dd>{isConnected ? connectedRepo : "Not connected"}</dd>
             </div>
             <div>
               <dt>Last synced</dt>
@@ -636,6 +676,10 @@ function GitHubCard({
             <div>
               <dt>Artifacts</dt>
               <dd>{connection?.artifactCount ?? 0}</dd>
+            </div>
+            <div>
+              <dt>Repo overview</dt>
+              <dd>{connection?.metadata.repoOverviewReady ? "Ready" : "Not ready"}</dd>
             </div>
           </dl>
           {connection?.lastError ? (
@@ -715,6 +759,20 @@ function ScopeOption({
 
 function isValidRepository(repository: string) {
   return /^[^/\s]+\/[^/\s]+$/.test(repository.trim());
+}
+
+function firstConnectionRepo(connection?: SourceConnectionView) {
+  const activeRepo = connection?.metadata.activeRepo;
+  const repository = connection?.metadata.repository;
+  const repositories = connection?.metadata.repositories;
+
+  if (typeof activeRepo === "string" && activeRepo.length > 0) return activeRepo;
+  if (typeof repository === "string" && repository.length > 0) return repository;
+  if (Array.isArray(repositories)) {
+    return repositories.find((item): item is string => typeof item === "string" && item.length > 0);
+  }
+
+  return "";
 }
 
 function friendlyGitHubError(message: string) {

@@ -81,6 +81,7 @@ vi.mock("@/server/memory/query-service", () => ({
 
 vi.mock("@/server/memory/store", () => ({
   listConnections: vi.fn(async () => []),
+  listArtifactsForUser: vi.fn(async () => []),
 }));
 
 vi.mock("@/server/integrations/registry", () => ({

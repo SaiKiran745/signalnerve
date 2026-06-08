@@ -117,17 +117,25 @@ export function AskCompanyMemory({
       const response = await fetch("/api/sources", { cache: "no-store" });
       const data = (await response.json()) as {
         connections?: SourceConnectionView[];
+        github?: {
+          connected: boolean;
+          activeRepo?: string;
+          artifactCount: number;
+        };
       };
       const githubConnection = data.connections?.find(
         (connection) => connection.sourceType === "GITHUB",
       );
-      const repository = firstRepository(githubConnection);
+      const repository = data.github?.activeRepo ?? firstRepository(githubConnection);
       const isReal =
+        data.github?.connected ||
         githubConnection?.integrationMode === "real" ||
         githubConnection?.integrationMode === "real-ready";
       setConnectedRepo(repository);
-      setHasRealGitHub(Boolean(isReal && githubConnection?.artifactCount));
-      if (isReal && githubConnection?.artifactCount) {
+      setHasRealGitHub(
+        Boolean(isReal && (data.github?.artifactCount || githubConnection?.artifactCount)),
+      );
+      if (isReal && (data.github?.artifactCount || githubConnection?.artifactCount)) {
         setSourceScope("current_repo");
       }
     } catch {
@@ -376,6 +384,14 @@ function isRepoQuestion(question: string) {
 }
 
 function firstRepository(connection?: SourceConnectionView) {
+  if (typeof connection?.metadata.activeRepo === "string") {
+    return connection.metadata.activeRepo;
+  }
+
+  if (typeof connection?.metadata.repository === "string") {
+    return connection.metadata.repository;
+  }
+
   const repositories = connection?.metadata.repositories;
   if (Array.isArray(repositories)) {
     return repositories.find((item): item is string => typeof item === "string") ?? "";
