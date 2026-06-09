@@ -10,6 +10,7 @@ export type SlackSourceState = {
   workspaceName?: string;
   workspaceId?: string;
   selectedChannels: string[];
+  availableChannels: Array<{ id: string; name: string }>;
   lastSyncedAt?: string;
   artifactCount: number;
   messageCount: number;
@@ -44,6 +45,7 @@ export async function getSlackSourceState(
       firstString(connection?.metadata.workspaceId) ??
       firstString(realArtifacts.map((artifact) => artifact.metadata.workspaceId)),
     selectedChannels,
+    availableChannels: availableChannels(connection),
     lastSyncedAt: connection?.lastSyncedAt ?? latestSyncedAt(realArtifacts),
     artifactCount: realArtifacts.length,
     messageCount: realArtifacts.filter(
@@ -76,6 +78,7 @@ export function attachSlackStateToConnections(
             workspaceName: slack.workspaceName,
             workspaceId: slack.workspaceId,
             selectedChannels: slack.selectedChannels,
+            availableChannels: slack.availableChannels,
             connected: slack.connected,
             askReady: slack.askReady,
             tokenConfigured: slack.tokenConfigured,
@@ -86,6 +89,21 @@ export function attachSlackStateToConnections(
         }
       : connection,
   );
+}
+
+function availableChannels(connection: SourceConnectionView | undefined) {
+  const channels = connection?.metadata.availableChannels;
+  if (!Array.isArray(channels)) {
+    return [];
+  }
+
+  return channels
+    .map((item) =>
+      isRecord(item) && typeof item.id === "string" && typeof item.name === "string"
+        ? { id: item.id, name: item.name }
+        : undefined,
+    )
+    .filter((item): item is { id: string; name: string } => Boolean(item));
 }
 
 function isRealSlackArtifact(artifact: SourceArtifact): boolean {

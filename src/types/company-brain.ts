@@ -162,6 +162,7 @@ export type QueryEvidence = {
 export type QuerySourceScope =
   | "all"
   | "all_real"
+  | "github_slack"
   | "current_repo"
   | "real_github"
   | "real_slack"

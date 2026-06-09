@@ -93,7 +93,11 @@ export async function retrieveRelevantEvidence(params: {
     })
     .filter((item): item is QueryEvidence => Boolean(item))
     .filter((item) => {
-      if (!retrievalPlan.requiresRealGitHub || retrievalPlan.isGenericRepoQuestion) {
+      if (
+        !retrievalPlan.requiresRealGitHub ||
+        retrievalPlan.isGenericRepoQuestion ||
+        retrievalPlan.crossSourceRelated
+      ) {
         return true;
       }
 
@@ -241,14 +245,21 @@ function planRetrieval(
   const repositories = realGitHubRepositories(artifacts);
   const repoRelated = isRepoRelatedQuestion(question, repositories);
   const slackRelated = isSlackRelatedQuestion(question);
+  const crossSourceRelated = isCrossSourceQuestion(question, repositories);
   const intent = queryIntent(question);
   const requiresRealGitHub =
     sourceScope === "current_repo" ||
     sourceScope === "real_github" ||
-    (sourceScope === "all" && repoRelated && realGitHubArtifacts.length > 0);
+    sourceScope === "github_slack" ||
+    (sourceScope === "all" &&
+      (repoRelated || crossSourceRelated) &&
+      realGitHubArtifacts.length > 0);
   const requiresRealSlack =
+    sourceScope === "github_slack" ||
     sourceScope === "real_slack" ||
-    (["all", "all_real"].includes(sourceScope) && slackRelated && realSlackArtifacts.length > 0);
+    (["all", "all_real"].includes(sourceScope) &&
+      (slackRelated || crossSourceRelated) &&
+      realSlackArtifacts.length > 0);
   const currentRepo = activeRepo ?? repositories[0];
   const scopedRealGitHubArtifacts = realGitHubArtifacts.filter((artifact) =>
     sourceScope === "current_repo" && currentRepo
@@ -258,24 +269,31 @@ function planRetrieval(
   const intentArtifacts = scopedRealGitHubArtifacts.filter((artifact) =>
     artifactMatchesIntent(artifact, intent),
   );
+  const githubArtifactsForIntent =
+    intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
+      ? intentArtifacts
+      : scopedRealGitHubArtifacts;
+  const crossSourceArtifacts = [...githubArtifactsForIntent, ...realSlackArtifacts];
   const allowedArtifacts =
     sourceScope === "demo"
       ? demoArtifacts
-      : sourceScope === "all_real"
-        ? requiresRealSlack
-          ? realSlackArtifacts
-          : requiresRealGitHub
-            ? intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
-              ? intentArtifacts
-              : scopedRealGitHubArtifacts
-            : realArtifacts
-        : requiresRealSlack
-          ? realSlackArtifacts
-          : requiresRealGitHub
-            ? intentArtifacts.length > 0 || intentRequiresSpecificEvidence(intent)
-              ? intentArtifacts
-              : scopedRealGitHubArtifacts
-            : artifacts;
+      : sourceScope === "github_slack"
+        ? crossSourceArtifacts
+        : sourceScope === "all_real"
+          ? requiresRealSlack
+            ? crossSourceRelated
+              ? crossSourceArtifacts
+              : realSlackArtifacts
+            : requiresRealGitHub
+              ? githubArtifactsForIntent
+              : realArtifacts
+          : requiresRealSlack
+            ? crossSourceRelated
+              ? crossSourceArtifacts
+              : realSlackArtifacts
+            : requiresRealGitHub
+              ? githubArtifactsForIntent
+              : artifacts;
 
   return {
     allowedArtifactIds: new Set(allowedArtifacts.map((artifact) => artifact.id)),
@@ -283,6 +301,7 @@ function planRetrieval(
     repositories,
     isGenericRepoQuestion: isGenericRepoQuestion(question),
     intent,
+    crossSourceRelated,
   };
 }
 
@@ -329,6 +348,19 @@ function isRepoRelatedQuestion(question: string, repositories: string[]): boolea
 function isSlackRelatedQuestion(question: string): boolean {
   return /\b(slack|blocker|blockers|decision|decisions|discuss|discussing|team update|promise|promises|channel|thread|message|messages|pricing)\b/.test(
     question.toLowerCase(),
+  );
+}
+
+function isCrossSourceQuestion(question: string, repositories: string[]): boolean {
+  const normalized = question.toLowerCase();
+  const asksForConnection =
+    /\b(relate|related|connect|connected|link|linked|discuss|discussed|mentioned|about)\b/.test(
+      normalized,
+    );
+  return (
+    asksForConnection &&
+    isSlackRelatedQuestion(question) &&
+    isRepoRelatedQuestion(question, repositories)
   );
 }
 

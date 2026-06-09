@@ -13,6 +13,24 @@ import {
 } from "@/components/premium-ui";
 import type { CommandCenterSummary, ProposedAction } from "@/types/company-brain";
 
+type SourceHealth = {
+  github?: {
+    connected: boolean;
+    activeRepo?: string;
+    lastSyncedAt?: string;
+    artifactCount: number;
+  };
+  slack?: {
+    connected: boolean;
+    workspaceName?: string;
+    lastSyncedAt?: string;
+    artifactCount: number;
+    messageCount: number;
+    threadCount: number;
+    askReady: boolean;
+  };
+};
+
 export function CommandCenter({
   demoEnabled = true,
   hideDemoDataFromAsk = false,
@@ -21,6 +39,7 @@ export function CommandCenter({
   hideDemoDataFromAsk?: boolean;
 }) {
   const [summary, setSummary] = useState<CommandCenterSummary | null>(null);
+  const [sourceHealth, setSourceHealth] = useState<SourceHealth>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -49,6 +68,7 @@ export function CommandCenter({
       }
       setAuthMessage("");
       setSummary(data.commandCenter);
+      void loadSourceHealth();
     } catch {
       setBanner({
         tone: "error",
@@ -57,6 +77,18 @@ export function CommandCenter({
       });
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function loadSourceHealth() {
+    try {
+      const response = await fetch("/api/sources", { cache: "no-store" });
+      if (!response.ok) {
+        return;
+      }
+      setSourceHealth((await response.json()) as SourceHealth);
+    } catch {
+      setSourceHealth({});
     }
   }
 
@@ -197,6 +229,35 @@ export function CommandCenter({
       </PageSection>
 
       <div className="detail-grid">
+        <Panel title="Connected source health">
+          <div className="metadata-list">
+            <SourceHealthRow
+              label="GitHub"
+              name={sourceHealth.github?.activeRepo ?? "Not connected"}
+              detail={`${sourceHealth.github?.artifactCount ?? 0} artifacts`}
+              time={sourceHealth.github?.lastSyncedAt}
+            />
+            <SourceHealthRow
+              label="Slack"
+              name={sourceHealth.slack?.workspaceName ?? "Not connected"}
+              detail={`${sourceHealth.slack?.messageCount ?? 0} messages · ${
+                sourceHealth.slack?.threadCount ?? 0
+              } threads`}
+              time={sourceHealth.slack?.lastSyncedAt}
+            />
+          </div>
+        </Panel>
+
+        <Panel title="Recommended questions">
+          <div className="mini-list">
+            <Link href="/ask">Which Slack discussions relate to GitHub work?</Link>
+            <Link href="/ask">What blockers came up this week?</Link>
+            <Link href="/ask">What changed recently and what did the team discuss?</Link>
+          </div>
+        </Panel>
+      </div>
+
+      <div className="detail-grid">
         <Panel title="Recent activity">
           {(summary?.activity ?? []).length ? (
             <div className="timeline">
@@ -264,6 +325,31 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
       <h2>{title}</h2>
       <div className="graph-list">{children}</div>
     </article>
+  );
+}
+
+function SourceHealthRow({
+  label,
+  name,
+  detail,
+  time,
+}: {
+  label: string;
+  name: string;
+  detail: string;
+  time?: string;
+}) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {name}
+        <small>
+          {detail}
+          {time ? ` · synced ${new Date(time).toLocaleString()}` : ""}
+        </small>
+      </dd>
+    </div>
   );
 }
 

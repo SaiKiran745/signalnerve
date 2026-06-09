@@ -127,7 +127,7 @@ export async function extractOperationalGraph(
     }
   }
 
-  await addCrossArtifactDemoEdges(user, repository);
+  await addCrossArtifactEdges(user, repository);
 
   await recordAuditEvent(user, {
     action: "GRAPH_EXTRACTED",
@@ -766,10 +766,12 @@ function classifyGitHubIssue(labels: string[], artifact: SourceArtifact): GraphN
   return "Issue";
 }
 
-async function addCrossArtifactDemoEdges(
+async function addCrossArtifactEdges(
   user: AuthenticatedUser,
   repository: GraphRepository,
 ): Promise<void> {
+  await addCrossSourceGitHubSlackEdges(user, repository);
+
   const graph = await repository.listGraph(user.organizationId);
   const find = (name: string) => graph.nodes.find((node) => node.name === name);
   const meeting = find("Weekly Operating Review");
@@ -802,6 +804,200 @@ async function addCrossArtifactDemoEdges(
   }
 }
 
+async function addCrossSourceGitHubSlackEdges(
+  user: AuthenticatedUser,
+  repository: GraphRepository,
+): Promise<void> {
+  const artifacts = await listArtifactsForUser(user);
+  const graph = await repository.listGraph(user.organizationId);
+  const realSlackArtifacts = artifacts.filter(isRealSlackArtifact);
+  const realGitHubArtifacts = artifacts
+    .filter(isRealGitHubArtifact)
+    .filter(
+      (artifact) =>
+        ["issue", "pull_request"].includes(String(artifact.metadata.artifactKind ?? "")) ||
+        artifact.kind === "ISSUE" ||
+        artifact.kind === "PULL_REQUEST",
+    );
+
+  for (const slackArtifact of realSlackArtifacts) {
+    const channelName =
+      typeof slackArtifact.metadata.channelName === "string"
+        ? slackArtifact.metadata.channelName
+        : "Slack";
+    const slackNode = graph.nodes.find((node) => node.name === `#${channelName}`);
+
+    if (!slackNode) {
+      continue;
+    }
+
+    const matches = realGitHubArtifacts
+      .map((githubArtifact) => matchSlackToGitHub(slackArtifact, githubArtifact))
+      .filter((match): match is CrossSourceMatch => Boolean(match))
+      .sort((left, right) => right.confidence - left.confidence)
+      .slice(0, 3);
+
+    for (const match of matches) {
+      const targetName = githubGraphNodeName(match.githubArtifact);
+      const targetNode = graph.nodes.find((node) => node.name === targetName);
+
+      if (!targetNode) {
+        continue;
+      }
+
+      const edge = await link(
+        repository,
+        user.organizationId,
+        slackNode,
+        targetNode,
+        match.githubArtifact.kind === "PULL_REQUEST"
+          ? "ISSUE_LINKED_TO_CODE_CHANGE"
+          : "TASK_LINKED_TO_ISSUE",
+        match.confidence,
+        {
+          crossArtifact: true,
+          crossSource: true,
+          relationship: match.relationship,
+          confidenceLabel: match.confidence < 0.7 ? "weak" : "strong",
+          slackArtifactId: slackArtifact.id,
+          githubArtifactId: match.githubArtifact.id,
+          signal: match.signal,
+        },
+        match.quote,
+        slackArtifact.id,
+      );
+
+      await repository.addEvidence(
+        buildEvidence({
+          organizationId: user.organizationId,
+          sourceArtifactId: match.githubArtifact.id,
+          edgeId: edge.id,
+          quote: match.githubArtifact.title,
+          confidence: match.confidence,
+          metadata: {
+            crossSource: true,
+            relationship: match.relationship,
+            pairedSlackArtifactId: slackArtifact.id,
+          },
+        }),
+      );
+    }
+  }
+}
+
+type CrossSourceMatch = {
+  githubArtifact: SourceArtifact;
+  relationship: string;
+  confidence: number;
+  signal: string;
+  quote: string;
+};
+
+function matchSlackToGitHub(
+  slackArtifact: SourceArtifact,
+  githubArtifact: SourceArtifact,
+): CrossSourceMatch | undefined {
+  const slackText = `${slackArtifact.title}\n${slackArtifact.body}`.toLowerCase();
+  const repository =
+    typeof githubArtifact.metadata.repository === "string"
+      ? githubArtifact.metadata.repository
+      : "";
+  const number =
+    typeof githubArtifact.metadata.number === "number"
+      ? githubArtifact.metadata.number
+      : Number(githubArtifact.externalId);
+  const relationship =
+    githubArtifact.kind === "PULL_REQUEST"
+      ? "slack_thread_discusses_pull_request"
+      : "slack_thread_discusses_github_issue";
+
+  if (repository && slackText.includes(`github.com/${repository.toLowerCase()}`)) {
+    return {
+      githubArtifact,
+      relationship,
+      confidence: 0.86,
+      signal: "github_url",
+      quote: bestQuote(slackArtifact.body, repository),
+    };
+  }
+
+  if (Number.isFinite(number) && new RegExp(`#${number}\\b`).test(slackText)) {
+    return {
+      githubArtifact,
+      relationship,
+      confidence: 0.82,
+      signal: "issue_or_pr_number",
+      quote: bestQuote(slackArtifact.body, `#${number}`),
+    };
+  }
+
+  if (repository && slackText.includes(repository.split("/").at(-1)?.toLowerCase() ?? "")) {
+    return {
+      githubArtifact,
+      relationship: "slack_blocker_related_to_repo",
+      confidence: 0.66,
+      signal: "repo_name",
+      quote: bestQuote(slackArtifact.body, repository),
+    };
+  }
+
+  const overlap = keywordOverlapScore(slackText, githubArtifact.title.toLowerCase());
+  if (overlap >= 0.35) {
+    return {
+      githubArtifact,
+      relationship,
+      confidence: 0.58,
+      signal: "keyword_overlap",
+      quote: bestQuote(slackArtifact.body, githubArtifact.title.split(/\s+/)[0] ?? ""),
+    };
+  }
+
+  return undefined;
+}
+
+function githubGraphNodeName(artifact: SourceArtifact): string {
+  const labels = Array.isArray(artifact.metadata.labels)
+    ? artifact.metadata.labels.map((label) => String(label).toLowerCase())
+    : [];
+  const number =
+    typeof artifact.metadata.number === "number" ? artifact.metadata.number : artifact.externalId;
+  const isPullRequest =
+    artifact.kind === "PULL_REQUEST" || artifact.metadata.isPullRequest === true;
+  const nodeType = isPullRequest ? "CodeChange" : classifyGitHubIssue(labels, artifact);
+
+  return isPullRequest
+    ? `PR #${number}: ${artifact.title}`
+    : `${nodeType === "Bug" ? "Bug" : nodeType} #${number}: ${artifact.title}`;
+}
+
+function isRealGitHubArtifact(artifact: SourceArtifact): boolean {
+  return (
+    artifact.sourceType === "GITHUB" &&
+    (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
+  );
+}
+
+function isRealSlackArtifact(artifact: SourceArtifact): boolean {
+  return (
+    artifact.sourceType === "SLACK" &&
+    (artifact.metadata.dataMode === "real" || artifact.metadata.integrationMode === "real")
+  );
+}
+
+function keywordOverlapScore(left: string, right: string): number {
+  const terms = new Set(
+    right
+      .replace(/[^a-z0-9\s-]/g, " ")
+      .split(/\s+/)
+      .filter((term) => term.length > 3),
+  );
+  if (terms.size === 0) {
+    return 0;
+  }
+  const matches = [...terms].filter((term) => left.includes(term)).length;
+  return matches / terms.size;
+}
+
 async function link(
   repository: GraphRepository,
   organizationId: string,
@@ -809,6 +1005,9 @@ async function link(
   target: GraphNode,
   type: GraphEdgeType,
   confidence: number,
+  metadata: Record<string, unknown> = { crossArtifact: true },
+  evidenceQuote = source.evidenceQuote,
+  sourceArtifactId = source.sourceArtifactId,
 ): Promise<GraphEdge> {
   const edge = await repository.upsertEdge(
     buildEdge({
@@ -816,25 +1015,21 @@ async function link(
       type,
       sourceNodeId: source.id,
       targetNodeId: target.id,
-      sourceArtifactId: source.sourceArtifactId,
-      evidenceQuote: source.evidenceQuote,
+      sourceArtifactId,
+      evidenceQuote,
       confidence,
-      metadata: {
-        crossArtifact: true,
-      },
+      metadata,
     }),
   );
 
   await repository.addEvidence(
     buildEvidence({
       organizationId,
-      sourceArtifactId: source.sourceArtifactId,
+      sourceArtifactId,
       edgeId: edge.id,
-      quote: source.evidenceQuote,
+      quote: evidenceQuote,
       confidence,
-      metadata: {
-        crossArtifact: true,
-      },
+      metadata,
     }),
   );
 

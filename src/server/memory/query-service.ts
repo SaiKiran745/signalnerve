@@ -28,6 +28,7 @@ export async function answerCompanyMemoryQuestion(params: {
     requestedSourceScope === "current_repo" ||
     requestedSourceScope === "real_github" ||
     requestedSourceScope === "real_slack" ||
+    requestedSourceScope === "github_slack" ||
     requestedSourceScope === "all_real" ||
     requestedSourceScope === "demo" ||
     shouldPreferRealGitHub(params.question, artifacts);
@@ -143,6 +144,7 @@ function sourceScopeLabel(sourceScope: QuerySourceScope, forcedRealGitHub: boole
   const labels: Record<QuerySourceScope, string> = {
     all: "All sources",
     all_real: "All real sources",
+    github_slack: "GitHub + Slack",
     current_repo: "Current repo",
     real_github: "Real GitHub",
     real_slack: "Real Slack",
@@ -160,7 +162,9 @@ function missingRealGitHubEvidenceMessage(
 ): string | undefined {
   if (
     evidenceCount > 0 ||
-    !["current_repo", "real_github", "real_slack", "all_real", "all"].includes(sourceScope)
+    !["current_repo", "real_github", "real_slack", "github_slack", "all_real", "all"].includes(
+      sourceScope,
+    )
   ) {
     return undefined;
   }

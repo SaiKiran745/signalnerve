@@ -94,6 +94,7 @@ export default async function QAPage() {
       <div className="dashboard-grid">
         <Metric label="Real GitHub artifacts" value={summary.realArtifactCount} />
         <Metric label="Real Slack artifacts" value={summary.slack.artifactCount} />
+        <Metric label="GitHub + Slack links" value={summary.crossSource.linkCount} />
         <Metric label="Repo overview artifacts" value={summary.repoOverviewArtifactCount} />
       </div>
 
@@ -196,6 +197,34 @@ export default async function QAPage() {
               </Link>
             ))}
             {summary.slack.sampleArtifacts.length === 0 ? <p>Slack is not connected yet.</p> : null}
+          </div>
+        </article>
+      </div>
+
+      <div className="detail-grid">
+        <article className="panel">
+          <h2>Cross-source readiness</h2>
+          <dl className="metadata-list">
+            <Row label="Ask ready" value={summary.crossSource.askReady ? "yes" : "no"} />
+            <Row label="Links found" value={summary.crossSource.linkCount} />
+            <Row label="Weak links" value={summary.crossSource.weakLinkCount} />
+          </dl>
+          {!summary.crossSource.askReady ? (
+            <p>Connect and sync both GitHub and Slack to answer cross-source questions.</p>
+          ) : null}
+        </article>
+
+        <article className="panel">
+          <h2>Sample cross-source links</h2>
+          <div className="mini-list">
+            {summary.crossSource.sampleLinks.map((link) => (
+              <span key={`${link.source}-${link.target}-${link.relationship}`}>
+                {link.source} → {link.target} · {link.confidence.toFixed(2)}
+              </span>
+            ))}
+            {summary.crossSource.sampleLinks.length === 0 ? (
+              <p>Run graph extraction after syncing both sources to find relationships.</p>
+            ) : null}
           </div>
         </article>
       </div>

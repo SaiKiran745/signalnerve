@@ -27,6 +27,7 @@ type SourcesResponse = {
     connected: boolean;
     workspaceName?: string;
     selectedChannels: string[];
+    availableChannels: Array<{ id: string; name: string }>;
     lastSyncedAt?: string;
     artifactCount: number;
     messageCount: number;
@@ -448,6 +449,20 @@ export function SourcesControlPanel({ demoEnabled = true }: { demoEnabled?: bool
   }
 
   useEffect(() => {
+    const slackStatus = new URLSearchParams(window.location.search).get("slack");
+    if (slackStatus === "connected") {
+      setBanner({
+        tone: "success",
+        title: "Slack connected",
+        body: "Select channels, sync messages, then ask about team discussions.",
+      });
+    } else if (slackStatus) {
+      setBanner({
+        tone: "error",
+        title: "Slack connection failed",
+        body: friendlySlackError(slackStatus),
+      });
+    }
     void loadSources();
   }, []);
 
@@ -926,6 +941,18 @@ function SlackCard({
           (item): item is string => typeof item === "string",
         )
       : [];
+  const availableChannels = Array.isArray(connection?.metadata.availableChannels)
+    ? connection.metadata.availableChannels.filter(
+        (item): item is { id: string; name: string } =>
+          typeof item === "object" &&
+          item !== null &&
+          "id" in item &&
+          "name" in item &&
+          typeof item.id === "string" &&
+          typeof item.name === "string",
+      )
+    : [];
+  const selectedChannelSet = new Set(parseChannels(channels));
 
   return (
     <article className="panel github-setup-card">
@@ -941,25 +968,41 @@ function SlackCard({
       <div className="github-flow">
         <section className="setup-step">
           <StepTitle step="1" title="Connect Slack" />
-          <div className="form-grid two-column">
-            <FormField label="Bot token">
-              <TextInput
-                type="password"
-                value={token}
-                onChange={(event) => onTokenChange(event.target.value)}
-                placeholder="xoxb-..."
-              />
-              <span className="field-help">Use read-only Slack bot scopes.</span>
-            </FormField>
-            <FormField label="Channels">
-              <TextInput
-                value={channels}
-                onChange={(event) => onChannelsChange(event.target.value)}
-                placeholder="engineering, product"
-              />
-              <span className="field-help">Comma-separated public channel names.</span>
-            </FormField>
-          </div>
+          <p className="muted">
+            OAuth is recommended for production. SignalNerve requests read-only Slack scopes.
+          </p>
+          <a className="primary-button compact-button" href="/api/sources/slack/oauth/start">
+            Connect with Slack OAuth
+          </a>
+          <details className="disclosure">
+            <summary>Advanced setup</summary>
+            <div className="form-grid two-column">
+              <FormField label="Bot token">
+                <TextInput
+                  type="password"
+                  value={token}
+                  onChange={(event) => onTokenChange(event.target.value)}
+                  placeholder="xoxb-..."
+                />
+                <span className="field-help">Use read-only Slack bot scopes.</span>
+              </FormField>
+              <FormField label="Channels">
+                <TextInput
+                  value={channels}
+                  onChange={(event) => onChannelsChange(event.target.value)}
+                  placeholder="engineering, product"
+                />
+                <span className="field-help">Comma-separated public channel names.</span>
+              </FormField>
+            </div>
+            <button
+              className="secondary-button compact-button"
+              onClick={onConnect}
+              disabled={disabled}
+            >
+              Test manual token
+            </button>
+          </details>
           <details className="disclosure">
             <summary>Security details</summary>
             <p>
@@ -967,13 +1010,28 @@ function SlackCard({
               post messages, modify Slack data, create channels, or invite users.
             </p>
           </details>
-          <button className="primary-button" onClick={onConnect} disabled={disabled}>
-            Test connection
-          </button>
         </section>
 
         <section className="setup-step">
           <StepTitle step="2" title="Choose sync scope" />
+          {availableChannels.length ? (
+            <div className="scope-grid">
+              {availableChannels.slice(0, 12).map((channel) => (
+                <ScopeOption
+                  key={channel.id}
+                  label={`#${channel.name}`}
+                  checked={
+                    selectedChannelSet.has(channel.name) || selectedChannels.includes(channel.name)
+                  }
+                  onChange={(checked) =>
+                    onChannelsChange(toggleChannel(channels, channel.name, checked))
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Connect Slack to load public channels, or enter names manually.</p>
+          )}
           <div className="form-grid three-column">
             <FormField label="Window">
               <select
@@ -1139,7 +1197,29 @@ function parseChannels(value: string) {
     .filter(Boolean);
 }
 
+function toggleChannel(value: string, channel: string, checked: boolean) {
+  const channels = new Set(parseChannels(value));
+  if (checked) {
+    channels.add(channel);
+  } else {
+    channels.delete(channel);
+  }
+  return Array.from(channels).join(", ");
+}
+
 function friendlySlackError(message: string) {
+  if (message === "connected") {
+    return "Slack connected. Choose channels and sync recent messages.";
+  }
+
+  if (message === "oauth_not_configured") {
+    return "Slack OAuth is not configured yet. Use Advanced setup or add Slack OAuth env vars.";
+  }
+
+  if (message.includes("oauth") || message.includes("connection_failed")) {
+    return "Slack OAuth could not complete. Try again or use Advanced setup.";
+  }
+
   if (message.includes("invalid") || message.includes("auth")) {
     return "Slack token is invalid or missing required read permissions.";
   }

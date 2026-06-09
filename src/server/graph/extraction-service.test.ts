@@ -130,4 +130,80 @@ describe("operational graph extraction", () => {
     );
     expect(graph.edges.some((edge) => edge.type === "ISSUE_LINKED_TO_CODE_CHANGE")).toBe(true);
   });
+
+  it("links real Slack threads to referenced GitHub issues with evidence", async () => {
+    const user = getPlaceholderSession();
+    await upsertArtifacts([
+      {
+        id: "github_issue_42",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_github",
+        sourceType: "GITHUB",
+        externalId: "42",
+        title: "Retry telemetry for API rollout",
+        body: "Issue #42 in acme/app\nState: open\nAPI rollout is blocked until retry telemetry is added.",
+        author: "octo",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://github.com/acme/app/issues/42",
+        kind: "ISSUE",
+        metadata: {
+          repository: "acme/app",
+          number: 42,
+          labels: ["bug"],
+          assignees: [],
+          integrationMode: "real",
+          dataMode: "real",
+          artifactKind: "issue",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
+      {
+        id: "slack_thread_issue_42",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_slack",
+        sourceType: "SLACK",
+        externalId: "slack-42",
+        title: "#engineering: API rollout blocker",
+        body: "The acme/app rollout is blocked on retry telemetry. This relates to #42.",
+        author: "eng-lead",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://slack.example/archives/C1/p1",
+        kind: "MESSAGE",
+        metadata: {
+          dataMode: "real",
+          integrationMode: "real",
+          artifactKind: "slack_thread",
+          workspaceName: "SignalNerve",
+          channelName: "engineering",
+          authorDisplayName: "eng-lead",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
+    ]);
+
+    await extractOperationalGraph(user);
+    const graph = await getGraphSnapshot(user);
+    const crossSourceEdge = graph.edges.find(
+      (edge) => edge.metadata.relationship === "slack_thread_discusses_github_issue",
+    );
+
+    expect(crossSourceEdge).toBeDefined();
+    expect(crossSourceEdge?.metadata.crossSource).toBe(true);
+    expect(crossSourceEdge?.metadata.slackArtifactId).toBe("slack_thread_issue_42");
+    expect(graph.evidence.some((evidence) => evidence.edgeId === crossSourceEdge?.id)).toBe(true);
+  });
 });

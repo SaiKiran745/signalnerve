@@ -601,6 +601,91 @@ describe("company memory query service", () => {
     ).toBe(true);
     expect(result.answer).not.toContain("fake customer");
   });
+
+  it("answers cross-source questions with real Slack and GitHub evidence", async () => {
+    process.env.HIDE_DEMO_DATA_FROM_ASK = "true";
+    const user = getPlaceholderSession();
+    const artifacts = [
+      artifact(
+        "artifact_real_github_issue_42",
+        "GITHUB",
+        "Issue #42: Retry telemetry for API rollout",
+        "Issue #42 in acme/app\nState: open\nAPI rollout is blocked until retry telemetry is added.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          repository: "acme/app",
+          artifactKind: "issue",
+          number: 42,
+        },
+      ),
+      artifact(
+        "artifact_real_slack_thread_42",
+        "SLACK",
+        "#engineering: API rollout blocked",
+        "engineering-lead: The acme/app rollout is blocked. This relates to GitHub issue #42 and retry telemetry.",
+        {
+          dataMode: "real",
+          integrationMode: "real",
+          sourceProvider: "Slack",
+          artifactKind: "slack_thread",
+          workspaceName: "SignalNerve",
+          channelName: "engineering",
+        },
+      ),
+      artifact(
+        "artifact_demo_slack_cross_noise",
+        "SLACK",
+        "Demo issue discussion",
+        "Demo data says a fake GitHub issue is related.",
+        { dataMode: "demo" },
+      ),
+    ];
+    const chunks = artifacts.map((item) => ({
+      id: `chunk_${item.id}`,
+      organizationId: user.organizationId,
+      artifactId: item.id,
+      sequence: 0,
+      content: item.body,
+      tokenCount: item.body.split(/\s+/).length,
+      startOffset: 0,
+      endOffset: item.body.length,
+      metadata: {},
+    }));
+
+    await upsertArtifacts(artifacts);
+    await replaceChunksForArtifacts(
+      chunks,
+      artifacts.map((item) => item.id),
+    );
+    await replaceEmbeddingsForChunks(
+      chunks.map((chunk) => ({
+        id: `embedding_${chunk.id}`,
+        organizationId: user.organizationId,
+        chunkId: chunk.id,
+        provider: "test",
+        model: "test",
+        dimensions: 3,
+        vector: [0, 0, 0],
+        createdAt: new Date().toISOString(),
+      })),
+      chunks.map((chunk) => chunk.id),
+    );
+
+    const result = await answerCompanyMemoryQuestion({
+      user,
+      question: "Which Slack discussions relate to GitHub work?",
+      sourceScope: "github_slack",
+    });
+
+    expect(result.sourceScopeLabel).toBe("GitHub + Slack");
+    expect(result.citations.some((citation) => citation.sourceType === "SLACK")).toBe(true);
+    expect(result.citations.some((citation) => citation.sourceType === "GITHUB")).toBe(true);
+    expect(
+      result.retrievedEvidence.every((item) => item.artifact.metadata.dataMode === "real"),
+    ).toBe(true);
+    expect(result.answer).not.toContain("fake GitHub");
+  });
 });
 
 function restoreHideDemoData() {

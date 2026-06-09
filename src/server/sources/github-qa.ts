@@ -68,6 +68,17 @@ export type GitHubQASummary = {
     lastSyncedAt?: string;
     sampleArtifacts: Array<{ id: string; title: string; channel: string }>;
   };
+  crossSource: {
+    askReady: boolean;
+    linkCount: number;
+    weakLinkCount: number;
+    sampleLinks: Array<{
+      source: string;
+      target: string;
+      relationship: string;
+      confidence: number;
+    }>;
+  };
 };
 
 export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHubQASummary> {
@@ -111,6 +122,8 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
   const githubState = await getGitHubSourceState(user, connections, artifacts);
   const slackState = await getSlackSourceState(user, connections, artifacts);
   const realSlackArtifacts = artifacts.filter(isRealSlackArtifact);
+  const crossSourceEdges = graph.edges.filter((edge) => edge.metadata.crossSource === true);
+  const graphNodesById = new Map(graph.nodes.map((node) => [node.id, node]));
   const connectedRepository =
     githubState.activeRepo ??
     firstString(githubConnection?.metadata.repositories) ??
@@ -209,6 +222,22 @@ export async function getGitHubQASummary(user: AuthenticatedUser): Promise<GitHu
         title: artifact.title,
         channel:
           typeof artifact.metadata.channelName === "string" ? artifact.metadata.channelName : "",
+      })),
+    },
+    crossSource: {
+      askReady: realGithubArtifacts.length > 0 && realSlackArtifacts.length > 0,
+      linkCount: crossSourceEdges.length,
+      weakLinkCount: crossSourceEdges.filter(
+        (edge) => edge.confidence < 0.7 || edge.metadata.confidenceLabel === "weak",
+      ).length,
+      sampleLinks: crossSourceEdges.slice(0, 6).map((edge) => ({
+        source: graphNodesById.get(edge.sourceNodeId)?.name ?? "Slack context",
+        target: graphNodesById.get(edge.targetNodeId)?.name ?? "GitHub work",
+        relationship:
+          typeof edge.metadata.relationship === "string"
+            ? edge.metadata.relationship
+            : edge.type.toLowerCase(),
+        confidence: edge.confidence,
       })),
     },
   };

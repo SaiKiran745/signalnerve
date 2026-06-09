@@ -27,6 +27,7 @@ export default async function ProofPage() {
   const exampleArtifact = realGithubArtifacts[0] ?? githubArtifacts[0];
   const realGraphNodes = graph.nodes.filter((node) => node.metadata.realData === true);
   const realGraphEdges = graph.edges.filter((edge) => edge.metadata.githubReference);
+  const crossSourceEdges = graph.edges.filter((edge) => edge.metadata.crossSource === true);
   const exampleGraphEdge = realGraphEdges[0];
   const exampleAction = commandCenter.pendingActions[0] ?? commandCenter.recentExecutedActions[0];
   const exampleAlert = commandCenter.activeAlerts[0];
@@ -352,6 +353,24 @@ export default async function ProofPage() {
         </article>
 
         <article className="panel">
+          <h2>GitHub + Slack proof</h2>
+          <p>
+            When both sources are connected, SignalNerve can answer cross-source questions with
+            GitHub and Slack evidence.
+          </p>
+          <div className="mini-list">
+            <span>Slack workspace: {qa.slack.workspaceName ?? "Not connected"}</span>
+            <span>Cross-source links: {qa.crossSource.linkCount}</span>
+            <span>Example: Which Slack discussions relate to GitHub work?</span>
+          </div>
+          <Link className="secondary-button compact-button" href="/qa">
+            Review cross-source QA
+          </Link>
+        </article>
+      </div>
+
+      <div className="detail-grid">
+        <article className="panel">
           <h2>Trust posture</h2>
           <div className="mini-list">
             <span>Read-only first</span>
@@ -387,6 +406,7 @@ export default async function ProofPage() {
           <dl className="metadata-list">
             <Row label="Real-data nodes" value={realGraphNodes.length} />
             <Row label="GitHub linked edges" value={realGraphEdges.length} />
+            <Row label="GitHub + Slack links" value={crossSourceEdges.length} />
             <Row label="Total nodes" value={graph.nodes.length} />
             <Row label="Total edges" value={graph.edges.length} />
           </dl>

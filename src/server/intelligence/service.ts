@@ -406,11 +406,37 @@ function buildAlertDrafts(
   for (const edge of graph.edges.filter((item) => item.type === "PROJECT_BLOCKED_BY_ISSUE")) {
     const project = nodeById.get(edge.sourceNodeId);
     const issue = nodeById.get(edge.targetNodeId);
+    const isSlackRaisedBlocker = edge.metadata.relationship === "raised_in_slack";
+    const hasCrossSourceGitHubLink = graph.edges.some(
+      (item) =>
+        item.metadata.crossSource === true &&
+        (item.sourceNodeId === edge.sourceNodeId ||
+          item.sourceNodeId === edge.targetNodeId ||
+          item.targetNodeId === edge.sourceNodeId ||
+          item.targetNodeId === edge.targetNodeId),
+    );
     const hasFollowUp = graph.edges.some(
       (item) =>
         item.type === "FOLLOWUP_REQUIRED_FOR_CUSTOMER" &&
         (item.sourceNodeId === edge.sourceNodeId || item.targetNodeId === edge.targetNodeId),
     );
+
+    if (isSlackRaisedBlocker && !hasCrossSourceGitHubLink && project && issue) {
+      add(
+        alertDraft({
+          organizationId,
+          type: "BLOCKED_PROJECT_WITHOUT_OWNER_FOLLOWUP",
+          severity: "medium",
+          title: `${issue.name} has no linked GitHub work`,
+          explanation: `A Slack blocker was raised in ${project.name}, but SignalNerve did not find linked GitHub issue or pull request evidence.`,
+          suggestedAction: "Create or link a GitHub issue for this blocker.",
+          confidence: Math.min(edge.confidence, 0.7),
+          nodes: [project, issue],
+          edges: [edge],
+        }),
+      );
+      continue;
+    }
 
     if (!hasFollowUp && project && issue) {
       add(

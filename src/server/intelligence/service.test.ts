@@ -8,6 +8,7 @@ import {
   createFileMemoryRepository,
   resetMemoryStore,
   setMemoryRepository,
+  upsertArtifacts,
 } from "@/server/memory/store";
 import { syncAllSources } from "@/server/memory/ingestion-service";
 import { createFileIntelligenceRepository, setIntelligenceRepository } from "./repository";
@@ -136,6 +137,49 @@ describe("closed-loop intelligence", () => {
     const alerts = await generateIntelligenceAlerts(user);
 
     expect(alerts).toEqual([]);
+  });
+
+  it("creates a real Slack blocker alert when no GitHub work is linked", async () => {
+    const user = getPlaceholderSession();
+    await upsertArtifacts([
+      {
+        id: "slack_blocker_without_github",
+        organizationId: user.organizationId,
+        sourceConnectionId: "connection_slack",
+        sourceType: "SLACK",
+        externalId: "slack-blocker",
+        title: "#engineering: Rollout blocker",
+        body: "engineering-lead: Blocker this week: rollout is stuck on retry telemetry ownership.",
+        author: "eng-lead",
+        createdAt: "2026-05-31T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+        url: "https://slack.example/archives/C1/p1",
+        kind: "MESSAGE",
+        metadata: {
+          dataMode: "real",
+          integrationMode: "real",
+          artifactKind: "slack_blocker_candidate",
+          workspaceName: "SignalNerve",
+          channelName: "engineering",
+          authorDisplayName: "eng-lead",
+        },
+        permissions: {
+          visibility: "organization",
+          allowedRoles: ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          allowedUserIds: [],
+        },
+        ingestionStatus: "ingested",
+        confidence: "high",
+      },
+    ]);
+    await extractOperationalGraph(user);
+
+    const alerts = await generateIntelligenceAlerts(user);
+    const slackAlert = alerts.find((alert) => alert.title.includes("no linked GitHub work"));
+
+    expect(slackAlert).toBeDefined();
+    expect(slackAlert?.evidence.length).toBeGreaterThan(0);
+    expect(slackAlert?.suggestedAction).toContain("GitHub issue");
   });
 
   it("writes audit logs for report, alert, risk, status, feedback, and query events", async () => {

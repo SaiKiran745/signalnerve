@@ -14,7 +14,11 @@ const trustCards = [
   },
   {
     title: "Encrypted integration tokens",
-    body: "Real integration tokens are encrypted server-side when INTEGRATION_SECRET_KEY is configured and are never returned to the browser.",
+    body: "GitHub and Slack tokens are encrypted server-side when INTEGRATION_SECRET_KEY is configured and are never returned to the browser.",
+  },
+  {
+    title: "Slack OAuth or controlled token setup",
+    body: "Slack OAuth is the recommended path. Manual bot token setup remains available for controlled workspaces, using read-only scopes only.",
   },
   {
     title: "Evidence-backed answers",
@@ -79,9 +83,10 @@ export default function TrustPage() {
         <details className="disclosure">
           <summary>Token and encryption limitations</summary>
           <p>
-            Use scoped, read-only tokens for real source setup. Integration tokens are encrypted
-            server-side when INTEGRATION_SECRET_KEY is configured. Automated retention controls are
-            still production-hardening work.
+            Use scoped, read-only tokens for real source setup. Slack OAuth requests channel and
+            team read scopes only; manual Slack tokens should use the same read-only posture.
+            Integration tokens are encrypted server-side when INTEGRATION_SECRET_KEY is configured.
+            Automated retention controls are still production-hardening work.
           </p>
         </details>
         {flags.developerStatus ? (

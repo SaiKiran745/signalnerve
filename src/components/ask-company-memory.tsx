@@ -199,6 +199,7 @@ export function AskCompanyMemory({
                 onChange={(event) => setSourceScope(event.target.value as QuerySourceScope)}
               >
                 <option value="all_real">All real sources</option>
+                <option value="github_slack">GitHub + Slack</option>
                 <option value="current_repo">Current repo</option>
                 <option value="real_github">Real GitHub</option>
                 <option value="real_slack">Real Slack</option>
@@ -408,6 +409,10 @@ function effectiveSourceScope(
     return sourceScope;
   }
 
+  if (hasRealGitHub && hasRealSlack && isCrossSourceQuestion(question)) {
+    return "github_slack";
+  }
+
   if (hasRealGitHub && isRepoQuestion(question)) {
     return "current_repo";
   }
@@ -417,6 +422,17 @@ function effectiveSourceScope(
   }
 
   return sourceScope === "all" ? "all_real" : sourceScope;
+}
+
+function isCrossSourceQuestion(question: string) {
+  const normalized = question.toLowerCase();
+  return (
+    isRepoQuestion(question) &&
+    isSlackQuestion(question) &&
+    /\b(relate|related|connect|connected|link|linked|discuss|discussions|mentioned|about)\b/.test(
+      normalized,
+    )
+  );
 }
 
 function isRepoQuestion(question: string) {
