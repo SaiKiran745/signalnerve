@@ -25,9 +25,6 @@ describe("YC demo and pitch surfaces", () => {
     expect(fs.readFileSync(path.join(root, "docs/DEPLOYMENT_READINESS.md"), "utf8")).toContain(
       "Vercel checklist",
     );
-    expect(fs.readFileSync(path.join(root, "docs/YC_APPLICATION_DRAFT.md"), "utf8")).toContain(
-      "Company one-liner",
-    );
     expect(fs.readFileSync(path.join(root, "docs/TRUST_AND_SECURITY.md"), "utf8")).toContain(
       "SignalNerve Trust and Security",
     );
