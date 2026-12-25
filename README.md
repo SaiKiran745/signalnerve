@@ -1,6 +1,10 @@
-# Company Brain
+# SignalNerve
 
-Company Brain is the technical foundation for an AI-native company brain and operating system. It is designed to collect source artifacts from company tools, structure them into memory and an operational graph, answer questions with citations, detect operational gaps, and eventually execute permissioned workflows through AI agents.
+> **Status: in progress.** SignalNerve is an early-stage project under active development. Integrations run on demo adapters and mock AI providers by default, and the first real source being built is a read-only GitHub pilot. Some code and UI still use the working name "Company Brain".
+
+SignalNerve is an AI-native operating-intelligence layer for teams. It is designed to collect activity from company tools such as GitHub, Slack and Linear, structure it into searchable memory and an operational graph, answer questions with source citations, flag blockers and operational gaps, and propose actions that run only after a person approves them.
+
+**Stack:** Next.js (App Router), TypeScript, Prisma, PostgreSQL, Vitest, Docker Compose.
 
 ## Current Scope
 
